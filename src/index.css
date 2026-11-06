@@ -1,0 +1,42 @@
+:root {
+  --green-900: #0d3b29;
+  --green-700: #135c3e;
+  --green-600: #17704b;
+  --green-100: #e0f1e8;
+  --gold: #c9973a;
+  --gold-100: #fbf0d6;
+  --red: #c23a3a;
+  --red-100: #fbe3e3;
+  --bg: #f6f4ee;
+  --card: #fff;
+  --line: #e7e3d8;
+  --text: #1c2b24;
+  --muted: #7b837e;
+  --sidebar: #0d3b29;
+}
+
+html {
+  direction: rtl;
+}
+
+body {
+  display: block;
+  min-width: 320px;
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  direction: rtl;
+  font-family: "Tajawal", system-ui, sans-serif;
+  text-align: start;
+}
+
+button,
+input,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
