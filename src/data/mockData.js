@@ -1,5 +1,17 @@
 import { ROUTES } from '../constants/routes';
 
+export const GROUPS = [
+  { id: 'g1', name: 'حلقة النور', level: 'المستوى الأول', teacher: 'الأستاذة سارة' },
+  { id: 'g2', name: 'حلقة الفجر', level: 'المستوى الثاني', teacher: 'الشيخ عمر' },
+  { id: 'g3', name: 'حلقة الفرقان', level: 'المستوى الثالث', teacher: 'الشيخ خالد' },
+];
+
+export const STATUS = {
+  present: { label: 'حاضر', tone: 'success' },
+  absent: { label: 'غائب', tone: 'danger' },
+  late: { label: 'متأخر', tone: 'warning' },
+};
+
 export const mockSupervisorProfile = {
   name: 'أحمد بن يوسف',
   firstName: 'أحمد',

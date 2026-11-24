@@ -9,6 +9,11 @@ import { ROUTES } from '../constants/routes';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import Login from '../pages/Login/Login';
 import Welcome from '../pages/Login/Welcome';
+import Students from '../pages/Students/Students';
+import AddStudent from '../pages/Students/AddStudent';
+import TeacherCreate from '../pages/Teachers/TeacherCreate';
+import Teachers from '../pages/Teachers/Teachers';
+import { StudentsProvider } from '../context/StudentsContext';
 import { clearStoredSession, getStoredSession } from '../services/api';
 
 function ProtectedRoute({ isAuthenticated, children }) {
@@ -55,16 +60,6 @@ function SectionPlaceholder({ title, subtitle }) {
 }
 
 const SECTION_ROUTES = [
-  {
-    path: ROUTES.STUDENTS,
-    title: 'الطلاب',
-    subtitle: 'استعراض قائمة الطلاب والمستويات والحلقات المسجلين فيها.',
-  },
-  {
-    path: ROUTES.TEACHERS,
-    title: 'المعلمون',
-    subtitle: 'إدارة حسابات المعلمين وتوزيع المجموعات القرآنية.',
-  },
   {
     path: ROUTES.GROUPS,
     title: 'المجموعات',
@@ -143,11 +138,17 @@ export default function AppRoutes() {
       <Route
         element={
           <ProtectedRoute isAuthenticated={isAuthenticated}>
-            <MainLayout supervisor={session} onLogout={handleLogout} />
+            <StudentsProvider>
+              <MainLayout supervisor={session} onLogout={handleLogout} />
+            </StudentsProvider>
           </ProtectedRoute>
         }
       >
         <Route path={ROUTES.DASHBOARD} element={<Dashboard />} />
+        <Route path={ROUTES.STUDENTS} element={<Students />} />
+        <Route path={ROUTES.STUDENT_NEW} element={<AddStudent />} />
+        <Route path={ROUTES.TEACHERS} element={<Teachers />} />
+        <Route path={ROUTES.TEACHER_NEW} element={<TeacherCreate />} />
         {SECTION_ROUTES.map((section) => (
           <Route
             key={section.path}
