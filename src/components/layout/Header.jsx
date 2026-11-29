@@ -68,9 +68,8 @@ export default function Header({
           </button>
 
           <h2
-            className={`text-base font-bold text-ink sm:text-lg ${
-              isDashboard ? 'lg:hidden' : ''
-            }`}
+            className={`text-base font-bold text-ink sm:text-lg ${isDashboard ? 'lg:hidden' : ''
+              }`}
           >
             {pageTitle}
           </h2>
@@ -130,9 +129,8 @@ export default function Header({
                       <button
                         type="button"
                         onClick={() => onMarkAlertRead?.(alert.id)}
-                        className={`w-full rounded-xl p-2.5 text-right transition-colors hover:bg-canvas ${
-                          alert.unread ? 'bg-brand-soft/35' : ''
-                        }`}
+                        className={`w-full rounded-xl p-2.5 text-right transition-colors hover:bg-canvas ${alert.unread ? 'bg-brand-soft/35' : ''
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex items-center gap-1.5 text-xs font-bold text-ink">
@@ -170,10 +168,10 @@ export default function Header({
               <Avatar variant="supervisor" size="md" />
               <div className="hidden sm:block">
                 <div className="text-sm font-bold leading-tight text-ink">
-                  {supervisor?.name || 'أحمد بن يوسف'}
+                  {supervisor?.name || 'المستخدم'}
                 </div>
                 <div className="text-xs text-muted">
-                  {supervisor?.role || 'مدير المدرسة'}
+                  {supervisor?.role || 'مستخدم'}
                 </div>
               </div>
               <ChevronDown
@@ -186,10 +184,10 @@ export default function Header({
               <div className="absolute left-0 z-30 mt-2 w-56 rounded-2xl border border-line bg-white p-2 shadow-lg">
                 <div className="border-b border-line px-3 py-2.5">
                   <div className="text-sm font-bold text-ink">
-                    {supervisor?.name || 'أحمد بن يوسف'}
+                    {supervisor?.name || 'المستخدم'}
                   </div>
                   <div className="truncate text-xs text-muted">
-                    {supervisor?.email || 'admin@quran-school.dz'}
+                    {supervisor?.username || supervisor?.email || '—'}
                   </div>
                 </div>
                 <div className="mt-1.5 space-y-1">
@@ -202,7 +200,7 @@ export default function Header({
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-canvas"
                   >
                     <User className="h-4 w-4 text-muted" aria-hidden="true" />
-                    <span>لوحة المشرف</span>
+                    <span>لوحة التحكم</span>
                   </button>
                   <button
                     type="button"

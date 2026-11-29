@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { ArrowRight, Layers } from 'lucide-react';
 import Button from '../components/common/Button';
@@ -14,7 +14,10 @@ import AddStudent from '../pages/Students/AddStudent';
 import TeacherCreate from '../pages/Teachers/TeacherCreate';
 import Teachers from '../pages/Teachers/Teachers';
 import { StudentsProvider } from '../context/StudentsContext';
-import { clearStoredSession, getStoredSession } from '../services/api';
+import { resetAllStores, useAuthStore } from '../stores';
+
+const ALL_ROLES = ['ADMIN', 'TEACHER'];
+const ADMIN_ONLY = ['ADMIN'];
 
 function ProtectedRoute({ isAuthenticated, children }) {
   if (!isAuthenticated) {
@@ -27,6 +30,14 @@ function PublicOnlyRoute({ isAuthenticated, children }) {
   if (isAuthenticated) {
     return <Navigate to={ROUTES.DASHBOARD} replace />;
   }
+  return children;
+}
+
+function RoleRoute({ role, allowedRoles, children }) {
+  if (!allowedRoles.includes(role)) {
+    return <Navigate to={ROUTES.DASHBOARD} replace />;
+  }
+
   return children;
 }
 
@@ -64,45 +75,61 @@ const SECTION_ROUTES = [
     path: ROUTES.GROUPS,
     title: 'المجموعات',
     subtitle: 'تنظيم حلقات التحفيظ والمستويات والأوقات المقررة.',
+    roles: ALL_ROLES,
   },
   {
     path: ROUTES.ATTENDANCE,
     title: 'الحضور والغياب',
     subtitle: 'متابعة وتسجيل الحضور اليومي للطلاب عبر المجموعات.',
+    roles: ALL_ROLES,
   },
   {
     path: ROUTES.QURAN_PROGRESS,
     title: 'متابعة الحفظ',
     subtitle: 'رصد تقدم الطلاب في الحفظ والمراجعة اليومية.',
+    roles: ALL_ROLES,
   },
   {
     path: ROUTES.PAYMENTS,
     title: 'المدفوعات',
     subtitle: 'متابعة الرسوم الشهرية وحالات السداد والمتأخرات.',
+    roles: ADMIN_ONLY,
   },
   {
     path: ROUTES.REPORTS,
     title: 'التقارير',
     subtitle: 'استعراض وتصدير تقارير الحضور والحفظ والمدفوعات.',
+    roles: ALL_ROLES,
   },
   {
     path: ROUTES.SETTINGS,
     title: 'الإعدادات',
     subtitle: 'إدارة بيانات المدرسة وتفضيلات النظام العامة.',
+    roles: ADMIN_ONLY,
   },
 ];
 
 export default function AppRoutes() {
-  const [session, setSession] = useState(() => getStoredSession());
-  const isAuthenticated = Boolean(session);
+  const user = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const logout = useAuthStore((state) => state.logout);
 
-  const handleLoginSuccess = (nextSession) => {
-    setSession(nextSession);
-  };
+  // Header/MainLayout currently expect name/role/email.
+  // The backend user only has username/role/teacherId.
+  const supervisor = useMemo(() => {
+    if (!user) return null;
 
-  const handleLogout = () => {
-    clearStoredSession();
-    setSession(null);
+    return {
+      ...user,
+      name: user.username,
+      role: user.role === 'ADMIN' ? 'مدير المدرسة' : 'معلم',
+      email: '',
+    };
+  }, [user]);
+
+  const handleLogout = async () => {
+    await logout();
+    resetAllStores();
   };
 
   return (
@@ -130,7 +157,7 @@ export default function AppRoutes() {
         path={ROUTES.LOGIN}
         element={
           <PublicOnlyRoute isAuthenticated={isAuthenticated}>
-            <Login onLoginSuccess={handleLoginSuccess} />
+            <Login />
           </PublicOnlyRoute>
         }
       />
@@ -139,25 +166,56 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute isAuthenticated={isAuthenticated}>
             <StudentsProvider>
-              <MainLayout supervisor={session} onLogout={handleLogout} />
+              <MainLayout
+                supervisor={supervisor}
+                role={user?.role}
+                onLogout={handleLogout}
+              />
             </StudentsProvider>
           </ProtectedRoute>
         }
       >
         <Route path={ROUTES.DASHBOARD} element={<Dashboard />} />
         <Route path={ROUTES.STUDENTS} element={<Students />} />
-        <Route path={ROUTES.STUDENT_NEW} element={<AddStudent />} />
-        <Route path={ROUTES.TEACHERS} element={<Teachers />} />
-        <Route path={ROUTES.TEACHER_NEW} element={<TeacherCreate />} />
+
+        <Route
+          path={ROUTES.STUDENT_NEW}
+          element={
+            <RoleRoute role={user?.role} allowedRoles={ADMIN_ONLY}>
+              <AddStudent />
+            </RoleRoute>
+          }
+        />
+
+        <Route
+          path={ROUTES.TEACHERS}
+          element={
+            <RoleRoute role={user?.role} allowedRoles={ADMIN_ONLY}>
+              <Teachers />
+            </RoleRoute>
+          }
+        />
+
+        <Route
+          path={ROUTES.TEACHER_NEW}
+          element={
+            <RoleRoute role={user?.role} allowedRoles={ADMIN_ONLY}>
+              <TeacherCreate />
+            </RoleRoute>
+          }
+        />
+
         {SECTION_ROUTES.map((section) => (
           <Route
             key={section.path}
             path={section.path}
             element={
-              <SectionPlaceholder
-                title={section.title}
-                subtitle={section.subtitle}
-              />
+              <RoleRoute role={user?.role} allowedRoles={section.roles}>
+                <SectionPlaceholder
+                  title={section.title}
+                  subtitle={section.subtitle}
+                />
+              </RoleRoute>
             }
           />
         ))}

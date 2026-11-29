@@ -8,13 +8,19 @@ import {
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../constants/navigation';
 
+
 export default function Sidebar({
   collapsed = false,
+  role,
   onToggleCollapse,
   mobileOpen = false,
   onCloseMobile,
   onLogout,
 }) {
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.roles || item.roles.includes(role)
+  );
+
   return (
     <>
       {mobileOpen ? (
@@ -27,9 +33,8 @@ export default function Sidebar({
 
       <aside
         aria-label="القائمة الجانبية"
-        className={`fixed inset-y-0 right-0 z-50 flex flex-col bg-[#0F3D2B] text-emerald-50 transition-all duration-200 lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:translate-x-0 ${
-          mobileOpen ? 'translate-x-0' : 'translate-x-full'
-        } ${collapsed ? 'lg:w-20' : 'w-64'}`}
+        className={`fixed inset-y-0 right-0 z-50 flex flex-col bg-[#0F3D2B] text-emerald-50 transition-all duration-200 lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : 'translate-x-full'
+          } ${collapsed ? 'lg:w-20' : 'w-64'}`}
       >
         {/* Brand header */}
         <div className="flex items-center justify-between gap-2 px-4 pt-6 pb-5">
@@ -81,19 +86,17 @@ export default function Sidebar({
           aria-label="التنقل الرئيسي"
           className="flex-1 space-y-1 overflow-y-auto px-3 py-1"
         >
-          {NAV_ITEMS.map(({ label, path, icon: Icon }) => (
+          {visibleItems.map(({ label, path, icon: Icon }) => (
             <NavLink
               key={path}
               to={path}
               onClick={onCloseMobile}
               title={collapsed ? label : undefined}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors duration-150 ${
-                  collapsed ? 'lg:justify-center lg:px-2' : ''
-                } ${
-                  isActive
-                    ? 'bg-white text-[#0F3D2B] font-bold shadow-sm'
-                    : 'font-medium text-emerald-100/80 hover:bg-white/[0.08] hover:text-white'
+                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors duration-150 ${collapsed ? 'lg:justify-center lg:px-2' : ''
+                } ${isActive
+                  ? 'bg-white text-[#0F3D2B] font-bold shadow-sm'
+                  : 'font-medium text-emerald-100/80 hover:bg-white/[0.08] hover:text-white'
                 }`
               }
             >
@@ -109,9 +112,8 @@ export default function Sidebar({
             type="button"
             onClick={onLogout}
             title={collapsed ? 'تسجيل الخروج' : undefined}
-            className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-emerald-100/80 transition-colors hover:bg-white/[0.08] hover:text-white ${
-              collapsed ? 'lg:justify-center lg:px-2' : ''
-            }`}
+            className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-emerald-100/80 transition-colors hover:bg-white/[0.08] hover:text-white ${collapsed ? 'lg:justify-center lg:px-2' : ''
+              }`}
           >
             <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
             {!collapsed ? <span>تسجيل الخروج</span> : null}

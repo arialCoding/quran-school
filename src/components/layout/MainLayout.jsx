@@ -4,7 +4,7 @@ import { mockAlerts } from '../../data/mockData';
 import Header from './Header';
 import Sidebar from './Sidebar';
 
-export default function MainLayout({ supervisor, onLogout }) {
+export default function MainLayout({ supervisor, role, onLogout }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -24,6 +24,7 @@ export default function MainLayout({ supervisor, onLogout }) {
     <div className="flex min-h-screen bg-canvas text-ink">
       <Sidebar
         collapsed={sidebarCollapsed}
+        role={role}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
