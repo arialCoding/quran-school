@@ -2,11 +2,23 @@ import { useNavigate } from 'react-router-dom';
 import Button from '../common/Button';
 import Card from '../common/Card';
 import { ROUTES } from '../../constants/routes';
-import { mockDailyAttendance } from '../../data/mockData';
+import { formatNumber } from '../../utils/apiFormat';
 
-export default function DailyAttendanceStatus() {
+export default function DailyAttendanceStatus({ stats }) {
   const navigate = useNavigate();
-  const { rate, total, present, absent, late } = mockDailyAttendance;
+
+  const present = Number(stats?.present) || 0;
+  const absent = Number(stats?.absent) || 0;
+  const late = Number(stats?.late) || 0;
+  const excused = Number(stats?.excused) || 0;
+  const total = present + absent + late + excused;
+  const eligible = present + absent + late;
+  const rate =
+    stats?.attendanceRate != null
+      ? Number(stats.attendanceRate)
+      : eligible > 0
+        ? Math.round(((present + late) / eligible) * 100)
+        : 0;
 
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
@@ -33,6 +45,13 @@ export default function DailyAttendanceStatus() {
       color: '#C9973A',
       dotClass: 'bg-gold',
     },
+    {
+      key: 'excused',
+      label: 'بعذر',
+      count: excused,
+      color: '#9aa39d',
+      dotClass: 'bg-muted',
+    },
   ];
 
   let accumulated = 0;
@@ -44,7 +63,12 @@ export default function DailyAttendanceStatus() {
           حالة الحضور اليوم
         </h3>
 
-        {/* Side-by-side legend & donut matching design/index.png */}
+        {total === 0 ? (
+          <p className="mt-2 text-xs text-muted">
+            لم تُسجّل جلسات حضور لهذا اليوم بعد.
+          </p>
+        ) : null}
+
         <div className="my-5 flex flex-col items-center justify-between gap-5 sm:flex-row">
           <ul className="w-full flex-1 space-y-3">
             {segments.map((seg) => (
@@ -60,7 +84,7 @@ export default function DailyAttendanceStatus() {
                   {seg.label}
                 </span>
                 <span className="tabular-nums font-bold text-ink">
-                  {seg.count}
+                  {formatNumber(seg.count)}
                 </span>
               </li>
             ))}
@@ -81,6 +105,7 @@ export default function DailyAttendanceStatus() {
                 stroke="#efede6"
                 strokeWidth="15"
               />
+
               {segments.map((seg) => {
                 const length =
                   total > 0 ? (seg.count / total) * circumference : 0;
@@ -106,7 +131,7 @@ export default function DailyAttendanceStatus() {
 
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="tabular-nums text-2xl font-extrabold text-ink">
-                {rate}%
+                {Math.round(rate)}%
               </span>
               <span className="text-xs font-medium text-muted">حضور</span>
             </div>

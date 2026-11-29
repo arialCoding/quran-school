@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { mockAlerts } from '../../data/mockData';
+import { useAppAlerts } from '../../hooks/useAppAlerts';
 import Header from './Header';
 import Sidebar from './Sidebar';
 
@@ -8,16 +8,25 @@ export default function MainLayout({ supervisor, role, onLogout }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [alerts, setAlerts] = useState(mockAlerts);
+  const [readAlertIds, setReadAlertIds] = useState(() => new Set());
+
+  const baseAlerts = useAppAlerts();
+
+  const alerts = baseAlerts.map((alert) => ({
+    ...alert,
+    unread: alert.unread && !readAlertIds.has(alert.id),
+  }));
 
   const handleMarkAlertRead = (id) => {
-    setAlerts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, unread: false } : item))
-    );
+    setReadAlertIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
   };
 
   const handleMarkAllAlertsRead = () => {
-    setAlerts((prev) => prev.map((item) => ({ ...item, unread: false })));
+    setReadAlertIds(new Set(baseAlerts.map((alert) => alert.id)));
   };
 
   return (

@@ -1,8 +1,10 @@
 import {
+  BookOpenCheck,
   CheckCircle2,
   GraduationCap,
   Layers,
   Users,
+  Wallet,
 } from 'lucide-react';
 import Badge from '../common/Badge';
 import Card from '../common/Card';
@@ -12,12 +14,15 @@ const ICON_MAP = {
   teachers: GraduationCap,
   groups: Layers,
   attendance: CheckCircle2,
+  memorization: BookOpenCheck,
+  income: Wallet,
 };
 
 const TONE_MAP = {
   emerald: 'bg-brand-soft text-brand',
   indigo: 'bg-indigo-50 text-indigo-700',
   amber: 'bg-gold-soft text-[#9a6b19]',
+  rose: 'bg-danger-soft text-danger',
 };
 
 export default function StatCard({ stat }) {

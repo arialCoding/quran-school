@@ -1,140 +1,203 @@
 import { create } from 'zustand';
 import { api } from '../services/api/client';
 import {
-    DEFAULT_PAGINATION,
-    normalizeList,
-    sameId,
-    toApiError,
-    updateItemIfPresent,
+  DEFAULT_PAGINATION,
+  normalizeList,
+  sameId,
+  toApiError,
+  updateItemIfPresent,
 } from './storeHelpers';
+import { extractItems, toISODate } from '../utils/apiFormat';
+import { mapWithConcurrency } from '../utils/async';
 
 const createInitialState = () => ({
-    students: [],
-    pagination: { ...DEFAULT_PAGINATION },
-    currentStudent: null,
-    loading: false,
-    saving: false,
-    error: null,
+  students: [],
+  pagination: { ...DEFAULT_PAGINATION },
+  currentStudent: null,
+  studentDetails: {},
+  loading: false,
+  detailsLoading: false,
+  saving: false,
+  error: null,
 });
 
 export const useStudentStore = create((set) => ({
-    ...createInitialState(),
+  ...createInitialState(),
 
-    clearError: () => set({ error: null }),
-    clearCurrentStudent: () => set({ currentStudent: null }),
+  clearError: () => set({ error: null }),
+  clearCurrentStudent: () => set({ currentStudent: null }),
 
-    fetchStudents: async (params = {}) => {
-        set({ loading: true, error: null });
+  fetchStudents: async (params = {}) => {
+    set({ loading: true, error: null });
 
-        try {
-            const response = await api.get('/students', { params });
-            const { items, pagination } = normalizeList(response.data);
+    try {
+      const response = await api.get('/students', { params });
+      const { items, pagination } = normalizeList(response.data);
 
-            set({ students: items, pagination });
-            return items;
-        } catch (error) {
-            set({ error: toApiError(error) });
-            return [];
-        } finally {
-            set({ loading: false });
-        }
-    },
+      set({ students: items, pagination });
+      return items;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      return [];
+    } finally {
+      set({ loading: false });
+    }
+  },
 
-    fetchStudent: async (id) => {
-        set({ loading: true, error: null });
+  /**
+   * Fetches the current page of students plus the related data needed by the
+   * Students table:
+   * - enrollment history -> current group
+   * - memorization progress
+   * - today's attendance
+   *
+   * This is intentionally bounded to the current page and uses a small
+   * concurrency limit.
+   */
+  fetchStudentOverview: async (params = {}) => {
+    set({ loading: true, detailsLoading: true, error: null });
 
-        try {
-            const response = await api.get(`/students/${id}`);
-            const student = response.data;
+    try {
+      const response = await api.get('/students', { params });
+      const { items, pagination } = normalizeList(response.data);
+      const today = toISODate();
 
-            set((state) => ({
-                currentStudent: student,
-                students: updateItemIfPresent(state.students, student),
-            }));
+      const details = await mapWithConcurrency(items, 4, async (student) => {
+        const [enrollmentsResult, progressResult, attendanceResult] =
+          await Promise.allSettled([
+            api.get(`/students/${student.id}/enrollments`),
+            api.get(`/students/${student.id}/memorization/progress`),
+            api.get(`/students/${student.id}/attendance`, {
+              params: { from: today, to: today, limit: 20 },
+            }),
+          ]);
 
-            return student;
-        } catch (error) {
-            set({ error: toApiError(error) });
-            return null;
-        } finally {
-            set({ loading: false });
-        }
-    },
+        return {
+          studentId: student.id,
+          enrollments:
+            enrollmentsResult.status === 'fulfilled'
+              ? extractItems(enrollmentsResult.value.data)
+              : [],
+          progress:
+            progressResult.status === 'fulfilled'
+              ? progressResult.value.data
+              : null,
+          todayAttendance:
+            attendanceResult.status === 'fulfilled'
+              ? extractItems(attendanceResult.value.data)
+              : [],
+        };
+      });
 
-    createStudent: async (payload) => {
-        set({ saving: true, error: null });
+      const studentDetails = Object.fromEntries(
+        details.map((detail) => [String(detail.studentId), detail])
+      );
 
-        try {
-            const response = await api.post('/students', payload);
-            const student = response.data;
+      set({ students: items, pagination, studentDetails });
+      return items;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      return [];
+    } finally {
+      set({ loading: false, detailsLoading: false });
+    }
+  },
 
-            set((state) => ({
-                students: [student, ...state.students],
-                currentStudent: student,
-            }));
+  fetchStudent: async (id) => {
+    set({ loading: true, error: null });
 
-            return student;
-        } catch (error) {
-            set({ error: toApiError(error) });
-            throw error;
-        } finally {
-            set({ saving: false });
-        }
-    },
+    try {
+      const response = await api.get(`/students/${id}`);
+      const student = response.data;
 
-    updateStudent: async (id, payload) => {
-        set({ saving: true, error: null });
+      set((state) => ({
+        currentStudent: student,
+        students: updateItemIfPresent(state.students, student),
+      }));
 
-        try {
-            const response = await api.patch(`/students/${id}`, payload);
-            const student = {
-                ...payload,
-                ...(response.data ?? {}),
-                id: response.data?.id ?? id,
-            };
+      return student;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      return null;
+    } finally {
+      set({ loading: false });
+    }
+  },
 
-            set((state) => ({
-                students: updateItemIfPresent(state.students, student),
-                currentStudent: sameId(state.currentStudent?.id, student.id)
-                    ? { ...state.currentStudent, ...student }
-                    : state.currentStudent,
-            }));
+  createStudent: async (payload) => {
+    set({ saving: true, error: null });
 
-            return student;
-        } catch (error) {
-            set({ error: toApiError(error) });
-            throw error;
-        } finally {
-            set({ saving: false });
-        }
-    },
+    try {
+      const response = await api.post('/students', payload);
+      const student = response.data;
 
-    archiveStudent: async (id) => {
-        set({ saving: true, error: null });
+      set((state) => ({
+        students: [student, ...state.students],
+        currentStudent: student,
+      }));
 
-        try {
-            const response = await api.patch(`/students/${id}/archive`);
-            const student = {
-                ...(response.data ?? {}),
-                id: response.data?.id ?? id,
-                isArchived: response.data?.isArchived ?? true,
-            };
+      return student;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
 
-            set((state) => ({
-                students: updateItemIfPresent(state.students, student),
-                currentStudent: sameId(state.currentStudent?.id, student.id)
-                    ? { ...state.currentStudent, ...student }
-                    : state.currentStudent,
-            }));
+  updateStudent: async (id, payload) => {
+    set({ saving: true, error: null });
 
-            return student;
-        } catch (error) {
-            set({ error: toApiError(error) });
-            throw error;
-        } finally {
-            set({ saving: false });
-        }
-    },
+    try {
+      const response = await api.patch(`/students/${id}`, payload);
+      const student = {
+        ...payload,
+        ...(response.data ?? {}),
+        id: response.data?.id ?? id,
+      };
 
-    reset: () => set({ ...createInitialState() }),
+      set((state) => ({
+        students: updateItemIfPresent(state.students, student),
+        currentStudent: sameId(state.currentStudent?.id, student.id)
+          ? { ...state.currentStudent, ...student }
+          : state.currentStudent,
+      }));
+
+      return student;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  archiveStudent: async (id) => {
+    set({ saving: true, error: null });
+
+    try {
+      const response = await api.patch(`/students/${id}/archive`);
+      const student = {
+        ...(response.data ?? {}),
+        id: response.data?.id ?? id,
+        isArchived: response.data?.isArchived ?? true,
+      };
+
+      set((state) => ({
+        students: updateItemIfPresent(state.students, student),
+        currentStudent: sameId(state.currentStudent?.id, student.id)
+          ? { ...state.currentStudent, ...student }
+          : state.currentStudent,
+      }));
+
+      return student;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      throw error;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  reset: () => set({ ...createInitialState() }),
 }));

@@ -1,24 +1,55 @@
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Check, UserPlus, Wallet } from 'lucide-react';
 import Card from '../common/Card';
-import { mockQuickActions } from '../../data/mockData';
+import { ROUTES } from '../../constants/routes';
 
-const ACTION_ICONS = {
-  'user-plus': UserPlus,
-  check: Check,
-  book: BookOpen,
-  wallet: Wallet,
-};
+const ACTIONS = [
+  {
+    id: 'register-student',
+    label: 'تسجيل طالب جديد',
+    path: ROUTES.STUDENT_NEW,
+    icon: UserPlus,
+    tone: 'emerald',
+    roles: ['ADMIN'],
+  },
+  {
+    id: 'record-attendance',
+    label: 'تسجيل حضور يومي',
+    path: ROUTES.ATTENDANCE,
+    icon: Check,
+    tone: 'indigo',
+    roles: ['ADMIN', 'TEACHER'],
+  },
+  {
+    id: 'add-hifz',
+    label: 'إضافة حصة حفظ',
+    path: ROUTES.QURAN_PROGRESS,
+    icon: BookOpen,
+    tone: 'amber',
+    roles: ['ADMIN', 'TEACHER'],
+  },
+  {
+    id: 'record-payment',
+    label: 'تسجيل دفعة مالية',
+    path: ROUTES.PAYMENTS,
+    icon: Wallet,
+    tone: 'rose',
+    roles: ['ADMIN'],
+  },
+];
 
-const ACTION_TONES = {
+const TONE_CLASSES = {
   emerald: 'bg-brand-soft text-brand',
   indigo: 'bg-indigo-50 text-indigo-700',
   amber: 'bg-gold-soft text-[#9a6b19]',
   rose: 'bg-danger-soft text-danger',
 };
 
-export default function QuickActions() {
+export default function QuickActions({ role }) {
   const navigate = useNavigate();
+  const actions = ACTIONS.filter(
+    (action) => !action.roles || action.roles.includes(role)
+  );
 
   return (
     <Card className="flex h-full flex-col border-[#EAE6DC]">
@@ -27,9 +58,9 @@ export default function QuickActions() {
       </div>
 
       <div className="flex flex-1 flex-col justify-between gap-2.5">
-        {mockQuickActions.map((action) => {
-          const Icon = ACTION_ICONS[action.icon] || UserPlus;
-          const tone = ACTION_TONES[action.tone] || ACTION_TONES.emerald;
+        {actions.map((action) => {
+          const Icon = action.icon;
+          const tone = TONE_CLASSES[action.tone] || TONE_CLASSES.emerald;
 
           return (
             <button

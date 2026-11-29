@@ -7,6 +7,7 @@ import {
   toApiError,
   updateItemIfPresent,
 } from './storeHelpers';
+import { mapWithConcurrency } from '../utils/async';
 
 const createInitialState = () => ({
   sessions: [],
@@ -28,6 +29,8 @@ const createInitialState = () => ({
 
   groupStats: null,
   groupStatsGroupId: null,
+  groupStatsById: {},
+  attendanceSeries: {},
 
   loading: false,
   saving: false,
@@ -191,15 +194,108 @@ export const useAttendanceStore = create((set) => ({
         params,
       });
 
-      set({
+      set((state) => ({
         groupStats: response.data,
         groupStatsGroupId: groupId,
-      });
+        groupStatsById: {
+          ...state.groupStatsById,
+          [String(groupId)]: response.data,
+        },
+      }));
 
       return response.data;
     } catch (error) {
       set({ error: toApiError(error) });
       return null;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  fetchGroupsAttendanceStats: async (groupIds = [], params = {}) => {
+    const ids = [...new Set(groupIds.map((id) => String(id)))];
+    if (ids.length === 0) return {};
+
+    set({ loading: true, error: null });
+
+    try {
+      const results = await Promise.allSettled(
+        ids.map(async (groupId) => {
+          const response = await api.get(
+            `/groups/${groupId}/attendance/stats`,
+            { params }
+          );
+          return [groupId, response.data];
+        })
+      );
+
+      const next = {};
+
+      results.forEach((result) => {
+        if (result.status === 'fulfilled') {
+          const [groupId, stats] = result.value;
+          next[groupId] = stats;
+        }
+      });
+
+      set((state) => ({
+        groupStatsById: { ...state.groupStatsById, ...next },
+      }));
+
+      return next;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      return {};
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  /**
+   * Fetches one attendance-stats result per group per day.
+   * Used by the dashboard weekly chart.
+   */
+  fetchAttendanceSeries: async (groupIds = [], days = []) => {
+    const ids = [...new Set(groupIds.map((id) => String(id)))];
+    const dayKeys = [...new Set(days)];
+
+    if (ids.length === 0 || dayKeys.length === 0) {
+      set({ attendanceSeries: {} });
+      return {};
+    }
+
+    set({ loading: true, error: null });
+
+    try {
+      const pairs = dayKeys.flatMap((day) =>
+        ids.map((groupId) => ({ day, groupId }))
+      );
+
+      const results = await mapWithConcurrency(pairs, 4, async (pair) => {
+        try {
+          const response = await api.get(
+            `/groups/${pair.groupId}/attendance/stats`,
+            { params: { from: pair.day, to: pair.day } }
+          );
+
+          return { ...pair, stats: response.data };
+        } catch {
+          return { ...pair, stats: null };
+        }
+      });
+
+      const series = {};
+
+      results.forEach(({ day, groupId, stats }) => {
+        if (!series[day]) series[day] = {};
+        series[day][groupId] = stats;
+      });
+
+      set({ attendanceSeries: series });
+      return series;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      return {};
     } finally {
       set({ loading: false });
     }
