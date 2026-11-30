@@ -11,6 +11,7 @@ import Login from '../pages/Login/Login';
 import Welcome from '../pages/Login/Welcome';
 import Students from '../pages/Students/Students';
 import AddStudent from '../pages/Students/AddStudent';
+import Groups from '../pages/Groups/Groups';
 import TeacherCreate from '../pages/Teachers/TeacherCreate';
 import Teachers from '../pages/Teachers/Teachers';
 import { StudentsProvider } from '../context/StudentsContext';
@@ -74,8 +75,9 @@ const SECTION_ROUTES = [
   {
     path: ROUTES.GROUPS,
     title: 'المجموعات',
-    subtitle: 'تنظيم حلقات التحفيظ والمستويات والأوقات المقررة.',
+    subtitle: 'تنظيم حلقات التحفيظ والفئات العمرية والسعة والمعلمين.',
     roles: ALL_ROLES,
+    element: <Groups />,
   },
   {
     path: ROUTES.ATTENDANCE,
@@ -177,7 +179,6 @@ export default function AppRoutes() {
       >
         <Route path={ROUTES.DASHBOARD} element={<Dashboard />} />
         <Route path={ROUTES.STUDENTS} element={<Students />} />
-
         <Route
           path={ROUTES.STUDENT_NEW}
           element={
@@ -211,10 +212,12 @@ export default function AppRoutes() {
             path={section.path}
             element={
               <RoleRoute role={user?.role} allowedRoles={section.roles}>
-                <SectionPlaceholder
-                  title={section.title}
-                  subtitle={section.subtitle}
-                />
+                {section.element || (
+                  <SectionPlaceholder
+                    title={section.title}
+                    subtitle={section.subtitle}
+                  />
+                )}
               </RoleRoute>
             }
           />
