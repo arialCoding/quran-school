@@ -18,6 +18,7 @@ import {
 import {
   formatMoney,
   formatNumber,
+  fullName,
   sumAttendanceStats,
   todayDateInfo,
 } from '../../utils/apiFormat';
@@ -47,6 +48,12 @@ export default function Dashboard() {
   const students = useStudentStore((state) => state.students);
   const studentsLoading = useStudentStore((state) => state.loading);
   const fetchStudents = useStudentStore((state) => state.fetchStudents);
+
+  const assignedTeacher = groups
+    .flatMap((group) => (Array.isArray(group.teachers) ? group.teachers : []))
+    .find((teacher) => String(teacher.id) === String(supervisor?.teacherId));
+  const bannerName =
+    fullName(assignedTeacher) || supervisor?.username || supervisor?.name;
 
   useEffect(() => {
     fetchStudents({ page: 1, limit: 5 });
@@ -139,9 +146,7 @@ export default function Dashboard() {
     <div className="space-y-5">
       <PageBanner
         title={
-          supervisor?.name
-            ? `السلام عليكم، ${supervisor.name}`
-            : 'السلام عليكم'
+          bannerName ? `السلام عليكم، ${bannerName}` : 'السلام عليكم'
         }
         subtitle={subtitle}
         dateInfo={dateInfo}

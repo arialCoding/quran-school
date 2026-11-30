@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, LogOut, Menu, Settings, User } from 'lucide-react';
 import { ROUTE_TITLES } from '../../constants/navigation';
 import { ROUTES } from '../../constants/routes';
+import { useGroupStore } from '../../stores';
+import { fullName } from '../../utils/apiFormat';
 import Avatar from '../common/Avatar';
 import SearchInput from '../common/SearchInput';
 
@@ -18,6 +20,8 @@ export default function Header({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const groups = useGroupStore((state) => state.groups);
+  const fetchGroups = useGroupStore((state) => state.fetchGroups);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -27,6 +31,19 @@ export default function Header({
   const pageTitle = ROUTE_TITLES[location.pathname] || 'لوحة التحكم';
   const isDashboard = location.pathname === ROUTES.DASHBOARD;
   const unreadCount = alerts.filter((item) => item.unread).length;
+  const assignedTeacher = groups
+    .flatMap((group) => (Array.isArray(group.teachers) ? group.teachers : []))
+    .find(
+      (teacher) => String(teacher.id) === String(supervisor?.teacherId)
+    );
+  const displayName =
+    fullName(assignedTeacher) || supervisor?.name || 'المستخدم';
+
+  useEffect(() => {
+    if (supervisor?.teacherId != null) {
+      fetchGroups({ limit: 100 });
+    }
+  }, [fetchGroups, supervisor?.teacherId]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -168,7 +185,7 @@ export default function Header({
               <Avatar variant="supervisor" size="md" />
               <div className="hidden sm:block">
                 <div className="text-sm font-bold leading-tight text-ink">
-                  {supervisor?.name || 'المستخدم'}
+                  {displayName}
                 </div>
                 <div className="text-xs text-muted">
                   {supervisor?.role || 'مستخدم'}
@@ -184,7 +201,7 @@ export default function Header({
               <div className="absolute left-0 z-30 mt-2 w-56 rounded-2xl border border-line bg-white p-2 shadow-lg">
                 <div className="border-b border-line px-3 py-2.5">
                   <div className="text-sm font-bold text-ink">
-                    {supervisor?.name || 'المستخدم'}
+                    {displayName}
                   </div>
                   <div className="truncate text-xs text-muted">
                     {supervisor?.username || supervisor?.email || '—'}
