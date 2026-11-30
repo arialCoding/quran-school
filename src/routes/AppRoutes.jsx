@@ -14,6 +14,7 @@ import AddStudent from '../pages/Students/AddStudent';
 import Groups from '../pages/Groups/Groups';
 import TeacherCreate from '../pages/Teachers/TeacherCreate';
 import Teachers from '../pages/Teachers/Teachers';
+import Payments from '../pages/Payments/Payments';
 import { StudentsProvider } from '../context/StudentsContext';
 import { resetAllStores, useAuthStore } from '../stores';
 
@@ -96,6 +97,7 @@ const SECTION_ROUTES = [
     title: 'المدفوعات',
     subtitle: 'متابعة الرسوم الشهرية وحالات السداد والمتأخرات.',
     roles: ADMIN_ONLY,
+    element: <Payments />,
   },
   {
     path: ROUTES.REPORTS,
