@@ -12,6 +12,8 @@ import Welcome from '../pages/Login/Welcome';
 import Students from '../pages/Students/Students';
 import AddStudent from '../pages/Students/AddStudent';
 import Groups from '../pages/Groups/Groups';
+import Attendance from '../pages/Students/Attendance';
+import Reports from '../pages/Reports/Reports';
 import TeacherCreate from '../pages/Teachers/TeacherCreate';
 import Teachers from '../pages/Teachers/Teachers';
 import { StudentsProvider } from '../context/StudentsContext';
@@ -84,6 +86,7 @@ const SECTION_ROUTES = [
     title: 'الحضور والغياب',
     subtitle: 'متابعة وتسجيل الحضور اليومي للطلاب عبر المجموعات.',
     roles: ALL_ROLES,
+    element: <Attendance />,
   },
   {
     path: ROUTES.QURAN_PROGRESS,
@@ -102,6 +105,7 @@ const SECTION_ROUTES = [
     title: 'التقارير',
     subtitle: 'استعراض وتصدير تقارير الحضور والحفظ والمدفوعات.',
     roles: ALL_ROLES,
+    element: <Reports />,
   },
   {
     path: ROUTES.SETTINGS,
