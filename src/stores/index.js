@@ -12,6 +12,7 @@ import { useMemorizationStore } from './memorizationStore';
 import { useAttendanceStore } from './attendanceStore';
 import { usePaymentStore } from './paymentStore';
 import { useReportStore } from './reportStore';
+import { useSetupStore } from './setupStore';
 
 export {
   useAuthStore,
@@ -26,6 +27,7 @@ export {
   useAttendanceStore,
   usePaymentStore,
   useReportStore,
+  useSetupStore,
 };
 
 /**

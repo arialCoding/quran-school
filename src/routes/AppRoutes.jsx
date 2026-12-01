@@ -8,6 +8,7 @@ import PageBanner from '../components/layout/PageBanner';
 import { ROUTES } from '../constants/routes';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import Login from '../pages/Login/Login';
+import Setup from '../pages/Login/Setup';
 import Welcome from '../pages/Login/Welcome';
 import Students from '../pages/Students/Students';
 import AddStudent from '../pages/Students/AddStudent';
@@ -157,6 +158,15 @@ export default function AppRoutes() {
         element={
           <PublicOnlyRoute isAuthenticated={isAuthenticated}>
             <Welcome />
+          </PublicOnlyRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.SETUP}
+        element={
+          <PublicOnlyRoute isAuthenticated={isAuthenticated}>
+            <Setup />
           </PublicOnlyRoute>
         }
       />
