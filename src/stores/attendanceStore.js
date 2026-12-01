@@ -35,7 +35,62 @@ const createInitialState = () => ({
   loading: false,
   saving: false,
   error: null,
+
+  // Attendance page: one group's sessions for one day. Kept separate from the
+  // shared loading/error flags above so it never affects other screens.
+  // groupDay: { groupId, date, students, sessions: [{ ...session, records }] }
+  groupDay: null,
+  groupDayLoading: false,
+  groupDaySaving: false,
+  groupDayError: null,
 });
+
+const MAX_PAGE_SIZE = 100;
+
+let groupDayRequestId = 0;
+
+// Loads every page of a paginated list endpoint.
+async function fetchAllPages(path, params = {}) {
+  const all = [];
+  let page = 1;
+  let totalPages = 1;
+
+  do {
+    const response = await api.get(path, {
+      params: { ...params, page, limit: MAX_PAGE_SIZE },
+    });
+    const { items, pagination } = normalizeList(response.data);
+    all.push(...items);
+    totalPages = pagination.totalPages || 1;
+    page += 1;
+  } while (page <= totalPages);
+
+  return all;
+}
+
+/**
+ * Loads, for one group and one date:
+ * - the students currently enrolled in the group,
+ * - every session of that day (newest first),
+ * - the attendance already recorded for each of those sessions.
+ */
+async function loadGroupDay(groupId, date) {
+  const [students, sessions] = await Promise.all([
+    fetchAllPages(`/groups/${groupId}/students`),
+    fetchAllPages(`/groups/${groupId}/sessions`, { from: date, to: date }),
+  ]);
+
+  const sessionsWithRecords = await mapWithConcurrency(
+    sessions,
+    4,
+    async (session) => {
+      const response = await api.get(`/sessions/${session.id}/attendance`);
+      return { ...session, records: getItems(response.data) };
+    }
+  );
+
+  return { groupId, date, students, sessions: sessionsWithRecords };
+}
 
 export const useAttendanceStore = create((set) => ({
   ...createInitialState(),
@@ -298,6 +353,75 @@ export const useAttendanceStore = create((set) => ({
       return {};
     } finally {
       set({ loading: false });
+    }
+  },
+
+  /**
+   * Attendance page: loads one group's sessions (with their attendance) and
+   * enrolled students for one date. Only the latest request updates state,
+   * so switching groups/dates quickly never shows stale data.
+   */
+  fetchGroupDay: async (groupId, date) => {
+    const requestId = ++groupDayRequestId;
+
+    if (!groupId || !date) {
+      set({ groupDay: null, groupDayLoading: false, groupDayError: null });
+      return null;
+    }
+
+    set({ groupDayLoading: true, groupDayError: null });
+
+    try {
+      const day = await loadGroupDay(groupId, date);
+      if (requestId === groupDayRequestId) set({ groupDay: day });
+      return day;
+    } catch (error) {
+      if (requestId === groupDayRequestId) {
+        set({ groupDay: null, groupDayError: toApiError(error) });
+      }
+      return null;
+    } finally {
+      if (requestId === groupDayRequestId) set({ groupDayLoading: false });
+    }
+  },
+
+  /**
+   * Attendance page: creates a session for a group.
+   * payload: { groupId, sessionDate, startTime?, endTime?, teacherId? }
+   * Throws on failure so the form can show the error.
+   */
+  createGroupSession: async (payload) => {
+    set({ groupDaySaving: true });
+
+    try {
+      const response = await api.post('/sessions', payload);
+      return response.data;
+    } finally {
+      set({ groupDaySaving: false });
+    }
+  },
+
+  /**
+   * Attendance page: saves the attendance of one session.
+   * toCreate: [{ studentId, status }]  -> students without a record yet
+   * toUpdate: [{ id, status }]         -> existing records that changed
+   * Throws on failure.
+   */
+  saveSessionAttendance: async (sessionId, { toCreate = [], toUpdate = [] }) => {
+    set({ groupDaySaving: true });
+
+    try {
+      if (toCreate.length > 0) {
+        await api.post(`/sessions/${sessionId}/attendance`, {
+          records: toCreate,
+        });
+      }
+
+      for (const record of toUpdate) {
+        await api.patch(`/attendance/${record.id}`, { status: record.status });
+      }
+    } finally {
+      set({ groupDaySaving: false });
     }
   },
 

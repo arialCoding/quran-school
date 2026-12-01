@@ -16,7 +16,21 @@ const createInitialState = () => ({
   loading: false,
   exporting: false,
   error: null,
+
+  // Reports page. Kept separate from the shared loading/error flags above,
+  // which the dashboard displays.
+  // summaries: { [type]: { data, error } }
+  summaries: {},
+  summariesLoading: false,
 });
+
+const SUMMARY_PATHS = {
+  memorization: '/reports/memorization',
+  attendance: '/reports/attendance',
+  income: '/reports/income',
+};
+
+let summariesRequestId = 0;
 
 export const useReportStore = create((set) => ({
   ...createInitialState(),
@@ -110,6 +124,59 @@ export const useReportStore = create((set) => ({
     } finally {
       set({ exporting: false });
     }
+  },
+
+  /**
+   * Reports page: loads several report summaries in parallel.
+   * requests: { memorization?: params, attendance?: params, income?: params }
+   * Each report keeps its own error, so one failure does not hide the others.
+   * Only the latest call updates state.
+   */
+  fetchReportSummaries: async (requests = {}) => {
+    const requestId = ++summariesRequestId;
+    const types = Object.keys(requests).filter((type) => SUMMARY_PATHS[type]);
+
+    set({ summariesLoading: true });
+
+    try {
+      const results = await Promise.allSettled(
+        types.map((type) =>
+          api.get(SUMMARY_PATHS[type], { params: requests[type] })
+        )
+      );
+
+      const summaries = Object.fromEntries(
+        types.map((type, index) => {
+          const result = results[index];
+          return [
+            type,
+            result.status === 'fulfilled'
+              ? { data: result.value?.data ?? null, error: null }
+              : { data: null, error: toApiError(result.reason) },
+          ];
+        })
+      );
+
+      if (requestId === summariesRequestId) set({ summaries });
+      return summaries;
+    } finally {
+      if (requestId === summariesRequestId) set({ summariesLoading: false });
+    }
+  },
+
+  /**
+   * Reports page: downloads an export file without touching shared state.
+   * type: "memorization" | "attendance" | "income"; format: "pdf" | "csv".
+   * Throws on failure.
+   */
+  downloadReport: async (type, params = {}, format = 'pdf') => {
+    const path = EXPORT_PATHS[type];
+    if (!path) throw new Error(`Unknown report type: ${type}`);
+
+    return api.download(path, {
+      params: { ...params, format },
+      fallbackFilename: `${type}-report.${format}`,
+    });
   },
 
   reset: () => set({ ...createInitialState() }),
