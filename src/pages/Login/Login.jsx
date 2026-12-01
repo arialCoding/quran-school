@@ -3,31 +3,24 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
   Eye,
   EyeOff,
   Lock,
-  Mail,
+  User,
 } from 'lucide-react';
 import Avatar from '../../components/common/Avatar';
 import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
-import Modal from '../../components/common/Modal';
 import AuthLayout from '../../components/layout/AuthLayout';
 import { ROUTES } from '../../constants/routes';
-import { authenticateSupervisor, DEMO_CREDENTIALS } from '../../services/api';
+import { useAuthStore } from '../../stores';
 
 function validateFields(identifier, password) {
   const errors = {};
   const trimmedIdentifier = identifier.trim();
 
   if (!trimmedIdentifier) {
-    errors.identifier = 'يرجى إدخال البريد الإلكتروني أو اسم المستخدم.';
-  } else if (
-    trimmedIdentifier.includes('@') &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedIdentifier)
-  ) {
-    errors.identifier = 'صيغة البريد الإلكتروني غير صالحة.';
+    errors.identifier = 'يرجى إدخال اسم المستخدم.';
   } else if (trimmedIdentifier.length < 3) {
     errors.identifier = 'يجب أن لا يقل اسم المستخدم عن 3 أحرف.';
   }
@@ -40,22 +33,19 @@ function validateFields(identifier, password) {
 
   return errors;
 }
-
-export default function Login({ onLoginSuccess }) {
+export default function Login() {
   const navigate = useNavigate();
+  const login = useAuthStore((state) => state.login);
+  const isSubmitting = useAuthStore((state) => state.loading);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState({});
   const [authError, setAuthError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetSent, setResetSent] = useState(false);
 
   const handleIdentifierChange = (value) => {
     setIdentifier(value);
@@ -73,13 +63,6 @@ export default function Login({ onLoginSuccess }) {
     if (authError) setAuthError('');
   };
 
-  const handleFillDemo = () => {
-    setIdentifier(DEMO_CREDENTIALS.identifier);
-    setPassword(DEMO_CREDENTIALS.password);
-    setFieldErrors({});
-    setAuthError('');
-  };
-
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -90,30 +73,21 @@ export default function Login({ onLoginSuccess }) {
     }
 
     setAuthError('');
-    setIsSubmitting(true);
 
     try {
-      const session = await authenticateSupervisor({
-        identifier,
+      await login({
+        username: identifier.trim(),
         password,
         rememberMe,
       });
-      onLoginSuccess?.(session);
       navigate(ROUTES.DASHBOARD, { replace: true });
     } catch (error) {
       setAuthError(
         error?.message || 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.'
       );
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
-  const handleForgotSubmit = (event) => {
-    event.preventDefault();
-    if (!resetEmail.trim()) return;
-    setResetSent(true);
-  };
 
   return (
     <AuthLayout>
@@ -133,7 +107,7 @@ export default function Login({ onLoginSuccess }) {
             <Avatar variant="supervisor" size="lg" className="!h-12 !w-12" />
             <div>
               <h1 className="text-xl font-extrabold text-ink sm:text-[22px]">
-                مرحباً بعودتك، أيها المشرف
+                مرحباً بعودتك
               </h1>
               <p className="mt-1 text-xs text-muted sm:text-sm">
                 سجّل دخولك للوصول إلى لوحة التحكم وإدارة شؤون المدرسة.
@@ -156,16 +130,16 @@ export default function Login({ onLoginSuccess }) {
           ) : null}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {/* Email / Username */}
+            {/* Username */}
             <div>
               <label
                 htmlFor="identifier"
                 className="mb-1.5 block text-xs font-semibold text-ink"
               >
-                البريد الإلكتروني أو اسم المستخدم
+                اسم المستخدم
               </label>
               <div className="group relative">
-                <Mail
+                <User
                   className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted transition-colors group-focus-within:text-brand"
                   aria-hidden="true"
                 />
@@ -177,17 +151,16 @@ export default function Login({ onLoginSuccess }) {
                   dir="ltr"
                   value={identifier}
                   onChange={(e) => handleIdentifierChange(e.target.value)}
-                  placeholder="admin@quran-school.dz"
+                  placeholder="المهدي"
                   aria-invalid={Boolean(fieldErrors.identifier)}
                   aria-describedby={
                     fieldErrors.identifier ? 'identifier-error' : undefined
                   }
                   disabled={isSubmitting}
-                  className={`h-11 w-full rounded-xl border bg-[#F5F4EE] pr-10 pl-3.5 text-right text-sm text-ink placeholder:text-muted/70 transition-all focus:bg-white focus:outline-none focus:ring-4 disabled:opacity-60 ${
-                    fieldErrors.identifier
-                      ? 'border-danger focus:border-danger focus:ring-danger/15'
-                      : 'border-[#E5E0D4] focus:border-brand focus:ring-brand/10'
-                  }`}
+                  className={`h-11 w-full rounded-xl border bg-[#F5F4EE] pr-10 pl-3.5 text-right text-sm text-ink placeholder:text-muted/70 transition-all focus:bg-white focus:outline-none focus:ring-4 disabled:opacity-60 ${fieldErrors.identifier
+                    ? 'border-danger focus:border-danger focus:ring-danger/15'
+                    : 'border-[#E5E0D4] focus:border-brand focus:ring-brand/10'
+                    }`}
                 />
               </div>
               {fieldErrors.identifier ? (
@@ -227,11 +200,10 @@ export default function Login({ onLoginSuccess }) {
                     fieldErrors.password ? 'password-error' : undefined
                   }
                   disabled={isSubmitting}
-                  className={`h-11 w-full rounded-xl border bg-[#F5F4EE] pr-10 pl-11 text-right text-sm text-ink placeholder:text-muted/70 transition-all focus:bg-white focus:outline-none focus:ring-4 disabled:opacity-60 ${
-                    fieldErrors.password
-                      ? 'border-danger focus:border-danger focus:ring-danger/15'
-                      : 'border-[#E5E0D4] focus:border-brand focus:ring-brand/10'
-                  }`}
+                  className={`h-11 w-full rounded-xl border bg-[#F5F4EE] pr-10 pl-11 text-right text-sm text-ink placeholder:text-muted/70 transition-all focus:bg-white focus:outline-none focus:ring-4 disabled:opacity-60 ${fieldErrors.password
+                    ? 'border-danger focus:border-danger focus:ring-danger/15'
+                    : 'border-[#E5E0D4] focus:border-brand focus:ring-brand/10'
+                    }`}
                 />
                 <button
                   type="button"
@@ -259,8 +231,8 @@ export default function Login({ onLoginSuccess }) {
               ) : null}
             </div>
 
-            {/* Remember me & Forgot password */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
+            {/* Remember me */}
+            <div className="flex items-center gap-2 pt-0.5">
               <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs font-medium text-ink">
                 <input
                   type="checkbox"
@@ -269,20 +241,8 @@ export default function Login({ onLoginSuccess }) {
                   disabled={isSubmitting}
                   className="h-4 w-4 rounded border-line text-brand accent-brand focus:ring-brand/30"
                 />
-                <span>تذكرني</span>
+                <span>تذكرني على هذا الجهاز</span>
               </label>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setResetEmail(identifier.includes('@') ? identifier : '');
-                  setResetSent(false);
-                  setForgotOpen(true);
-                }}
-                className="text-xs font-semibold text-brand transition-colors hover:text-brand-light hover:underline"
-              >
-                نسيت كلمة المرور؟
-              </button>
             </div>
 
             {/* Submit */}
@@ -310,90 +270,6 @@ export default function Login({ onLoginSuccess }) {
         </div>
       </Card>
 
-      {/* Discreet demo credentials line outside the card */}
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted">
-        <span>للتجربة السريعة:</span>
-        <span dir="ltr" className="font-mono text-[11px] text-ink">
-          {DEMO_CREDENTIALS.identifier} / {DEMO_CREDENTIALS.password}
-        </span>
-        <button
-          type="button"
-          onClick={handleFillDemo}
-          disabled={isSubmitting}
-          className="font-semibold text-brand hover:underline disabled:opacity-50"
-        >
-          تعبئة تلقائية
-        </button>
-      </div>
-
-      {/* Forgot password UI-only modal */}
-      <Modal
-        isOpen={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        title="استعادة كلمة المرور"
-        maxWidth="max-w-md"
-      >
-        {resetSent ? (
-          <div className="space-y-4 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
-              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <h4 className="text-base font-bold text-ink">
-                تم إرسال تعليمات الاستعادة
-              </h4>
-              <p className="mt-1 text-xs leading-relaxed text-muted">
-                إذا كان البريد الإلكتروني مسجلاً في النظام، ستصلك رسالة لإعادة
-                تعيين كلمة المرور خلال دقائق.
-              </p>
-            </div>
-            <Button
-              variant="primary"
-              fullWidth
-              onClick={() => setForgotOpen(false)}
-            >
-              حسناً
-            </Button>
-          </div>
-        ) : (
-          <form onSubmit={handleForgotSubmit} className="space-y-4">
-            <p className="text-xs leading-relaxed text-muted">
-              أدخل البريد الإلكتروني المرتبط بحساب المشرف وسنرسل لك رابطاً
-              مؤقتاً لإعادة تعيين كلمة المرور.
-            </p>
-            <div>
-              <label
-                htmlFor="reset-email"
-                className="mb-1.5 block text-xs font-semibold text-ink"
-              >
-                البريد الإلكتروني
-              </label>
-              <input
-                id="reset-email"
-                type="email"
-                required
-                dir="ltr"
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                placeholder="admin@quran-school.dz"
-                className="h-11 w-full rounded-xl border border-[#E5E0D4] bg-[#F5F4EE] px-3.5 text-right text-sm text-ink focus:border-brand focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand/10"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setForgotOpen(false)}
-              >
-                إلغاء
-              </Button>
-              <Button type="submit" variant="primary" size="sm">
-                إرسال الرابط
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
     </AuthLayout>
   );
 }

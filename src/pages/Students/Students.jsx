@@ -1,107 +1,268 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Download, Eye, MoreVertical, Pencil, Plus, Search } from "lucide-react";
-import Avatar from "../../components/common/Avatar.jsx";
-import Card from "../../components/common/Card.jsx";
-import Button from "../../components/common/Button.jsx";
-import PageBanner from "../../components/layout/PageBanner.jsx";
-import { useStudents } from "../../context/StudentsContext.jsx";
-import { GROUPS, STATUS } from "../../data/mockData.js";
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Archive,
+  Download,
+  Eye,
+  Pencil,
+  Plus,
+  Search,
+} from 'lucide-react';
+import Avatar from '../../components/common/Avatar';
+import Badge from '../../components/common/Badge';
+import Button from '../../components/common/Button';
+import Card from '../../components/common/Card';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import ErrorNotice from '../../components/common/ErrorNotice';
+import Modal from '../../components/common/Modal';
+import Pagination from '../../components/common/Pagination';
+import TableStateRow from '../../components/common/TableStateRow';
+import { SelectField, TextField } from '../../components/common/FormField';
+import PageBanner from '../../components/layout/PageBanner';
+import { ROUTES } from '../../constants/routes';
+import {
+  useAuthStore,
+  useGroupStore,
+  useStudentStore,
+} from '../../stores';
+import {
+  ATTENDANCE_STATUS,
+  formatDate,
+  formatNumber,
+  getActiveEnrollment,
+  getErrorMessage,
+  getTodayAttendance,
+  groupAgeRange,
+  groupCapacityLabel,
+  groupTeacherNames,
+  studentName,
+  SCHOOL_LEVELS,
+} from '../../utils/apiFormat';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
-const LEVELS = ["المستوى الأول", "المستوى الثاني", "المستوى الثالث"];
-const groupOf = (id) => GROUPS.find((group) => group.id === id);
+const PAGE_SIZE = 20;
+
+function studentToForm(student) {
+  return {
+    firstName: student.firstName ?? '',
+    lastName: student.lastName ?? '',
+    dateOfBirth: student.dateOfBirth ?? '',
+    guardianPhone: student.guardianPhone ?? '',
+    schoolLevel: student.schoolLevel ?? '',
+    initialMemorization: student.initialMemorization ?? '',
+  };
+}
 
 export default function StudentsPage() {
   const navigate = useNavigate();
-  const { students, storageError } = useStudents();
-  const [level, setLevel] = useState("all");
-  const [group, setGroup] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [query, setQuery] = useState("");
+
+  const role = useAuthStore((state) => state.user?.role);
+  const isAdmin = role === 'ADMIN';
+
+  const students = useStudentStore((state) => state.students);
+  const studentDetails = useStudentStore((state) => state.studentDetails);
+  const pagination = useStudentStore((state) => state.pagination);
+  const loading = useStudentStore((state) => state.loading);
+  const detailsLoading = useStudentStore((state) => state.detailsLoading);
+  const saving = useStudentStore((state) => state.saving);
+  const error = useStudentStore((state) => state.error);
+  const fetchStudentOverview = useStudentStore(
+    (state) => state.fetchStudentOverview
+  );
+  const updateStudent = useStudentStore((state) => state.updateStudent);
+  const archiveStudent = useStudentStore((state) => state.archiveStudent);
+
+  const groups = useGroupStore((state) => state.groups);
+  const fetchGroups = useGroupStore((state) => state.fetchGroups);
+
+  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 350);
+  const [groupId, setGroupId] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const [selectedRow, setSelectedRow] = useState(null);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const [editErrors, setEditErrors] = useState({});
+  const [confirmArchive, setConfirmArchive] = useState(null);
+  const [localError, setLocalError] = useState('');
+
+  useEffect(() => {
+    fetchGroups({ limit: 100 });
+  }, [fetchGroups]);
+
+  const loadStudents = useCallback(
+    () =>
+      fetchStudentOverview({
+        page,
+        limit: PAGE_SIZE,
+        ...(debouncedQuery.trim() ? { search: debouncedQuery.trim() } : {}),
+        ...(groupId ? { groupId: Number(groupId) } : {}),
+        isArchived: showArchived,
+      }),
+    [fetchStudentOverview, page, debouncedQuery, groupId, showArchived]
+  );
+
+  useEffect(() => {
+    loadStudents();
+  }, [loadStudents]);
+
+  const groupById = useMemo(
+    () => new Map(groups.map((group) => [String(group.id), group])),
+    [groups]
+  );
 
   const rows = useMemo(
     () =>
-      students.filter((student) => {
-        const studentGroup = groupOf(student.group);
-        return (
-          studentGroup &&
-          (level === "all" || studentGroup.level === level) &&
-          (group === "all" || student.group === group) &&
-          (status === "all" || student.status === status) &&
-          student.name?.includes(query.trim())
-        );
+      students.map((student) => {
+        const detail = studentDetails[String(student.id)] || {};
+        const enrollment = getActiveEnrollment(detail.enrollments);
+        const group = enrollment
+          ? groupById.get(String(enrollment.groupId))
+          : null;
+        const attendance = getTodayAttendance(detail.todayAttendance);
+
+        return { student, detail, enrollment, group, attendance };
       }),
-    [students, level, group, status, query]
+    [students, studentDetails, groupById]
   );
+
+  const openEdit = (student) => {
+    setEditingStudent(student);
+    setEditForm(studentToForm(student));
+    setEditErrors({});
+    setLocalError('');
+  };
+
+  const handleEditSubmit = async (event) => {
+    event.preventDefault();
+    if (!editingStudent || !editForm) return;
+
+    const nextErrors = {};
+
+    if (!editForm.firstName.trim()) nextErrors.firstName = 'الاسم مطلوب.';
+    if (!editForm.lastName.trim()) nextErrors.lastName = 'اللقب مطلوب.';
+    if (!editForm.dateOfBirth) nextErrors.dateOfBirth = 'تاريخ الميلاد مطلوب.';
+    if (!/^0\d{9}$/.test(editForm.guardianPhone.replace(/\s/g, ''))) {
+      nextErrors.guardianPhone = 'أدخل رقماً صحيحاً من 10 أرقام.';
+    }
+    if (!editForm.schoolLevel) nextErrors.schoolLevel = 'اختر المستوى الدراسي.';
+
+    setEditErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    try {
+      await updateStudent(editingStudent.id, {
+        firstName: editForm.firstName.trim(),
+        lastName: editForm.lastName.trim(),
+        dateOfBirth: editForm.dateOfBirth,
+        guardianPhone: editForm.guardianPhone.replace(/\s/g, ''),
+        schoolLevel: editForm.schoolLevel,
+        initialMemorization: editForm.initialMemorization.trim() || null,
+      });
+      setEditingStudent(null);
+      loadStudents();
+    } catch (err) {
+      setLocalError(getErrorMessage(err));
+    }
+  };
+
+  const handleArchive = async () => {
+    if (!confirmArchive) return;
+
+    try {
+      await archiveStudent(confirmArchive.id);
+      setConfirmArchive(null);
+      loadStudents();
+    } catch (err) {
+      setLocalError(getErrorMessage(err));
+    }
+  };
 
   return (
     <section className="space-y-5">
       <PageBanner
         title="الطلاب"
-        subtitle={`${students.length} طالباً مسجلاً في ${GROUPS.length} حلقات`}
+        subtitle={`${formatNumber(pagination.total)} طالباً • ${formatNumber(
+          groups.length
+        )} حلقة`}
         action={
           <div className="flex gap-2.5">
-          <Button variant="outline" type="button" onClick={() => window.print()}>
-            <Download size={18} />
-            طباعة
-          </Button>
-          <Button type="button" icon={<Plus size={18} />} onClick={() => navigate("/students/new")}>
-            تسجيل طالب جديد
-          </Button>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => window.print()}
+            >
+              <Download size={18} />
+              طباعة
+            </Button>
+            {isAdmin ? (
+              <Button
+                type="button"
+                icon={<Plus size={18} />}
+                onClick={() => navigate(ROUTES.STUDENT_NEW)}
+              >
+                تسجيل طالب جديد
+              </Button>
+            ) : null}
           </div>
         }
       />
 
-      {storageError && <p className="storage-warning" role="status">{storageError}</p>}
+      <ErrorNotice error={error || localError} onRetry={loadStudents} />
+
+      {detailsLoading && !loading ? (
+        <p className="text-xs text-muted" role="status">
+          جارٍ تحميل بيانات الحلقة والحفظ والحضور…
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            className={`rounded-xl border px-3.5 py-2 text-sm font-semibold ${level === "all" ? "border-brand bg-brand-soft text-brand" : "border-line bg-white text-muted"}`}
-            type="button"
-            onClick={() => setLevel("all")}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(event) => {
+                setShowArchived(event.target.checked);
+                setPage(1);
+              }}
+              className="h-4 w-4 rounded border-line accent-brand"
+            />
+            <span className="font-medium text-ink">المؤرشفون</span>
+          </label>
+
+          <select
+            className="h-10 rounded-xl border border-line bg-white px-3 text-sm outline-none"
+            aria-label="تصفية حسب الحلقة"
+            value={groupId}
+            onChange={(event) => {
+              setGroupId(event.target.value);
+              setPage(1);
+            }}
           >
-            الكل <b>{students.length}</b>
-          </button>
-          {LEVELS.map((item) => (
-            <button
-              key={item}
-              className={`rounded-xl border px-3.5 py-2 text-sm font-semibold ${level === item ? "border-brand bg-brand-soft text-brand" : "border-line bg-white text-muted"}`}
-              type="button"
-              onClick={() => setLevel(item)}
-            >
-              {item}
-            </button>
-          ))}
+            <option value="">كل الحلقات</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <label>
-            <select className="h-10 rounded-xl border border-line bg-white px-3 text-sm outline-none" aria-label="تصفية حسب الحلقة" value={group} onChange={(event) => setGroup(event.target.value)}>
-              <option value="all">كل الحلقات</option>
-              {GROUPS.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <select className="h-10 rounded-xl border border-line bg-white px-3 text-sm outline-none" aria-label="تصفية حسب حالة اليوم" value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="all">حالة اليوم</option>
-              {Object.entries(STATUS).map(([key, item]) => (
-                <option key={key} value={key}>{item.label}</option>
-              ))}
-            </select>
-          </label>
-          <div className="flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3">
-            <Search size={18} aria-hidden="true" />
-            <input
-              className="w-44 bg-transparent text-sm outline-none"
-              aria-label="بحث في الطلاب"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="بحث في الطلاب"
-            />
-          </div>
+        <div className="flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3">
+          <Search size={18} aria-hidden="true" />
+          <input
+            className="w-44 bg-transparent text-sm outline-none"
+            aria-label="بحث في الطلاب"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            placeholder="بحث في الطلاب"
+          />
         </div>
       </div>
 
@@ -112,61 +273,379 @@ export default function StudentsPage() {
               <th className="px-5 py-3.5 text-right">الطالب</th>
               <th className="px-5 py-3.5 text-right">الحلقة</th>
               <th className="px-5 py-3.5 text-right">الأستاذ</th>
-              <th className="px-5 py-3.5 text-right">تقدم الحفظ</th>
+              <th className="px-5 py-3.5 text-right">الحفظ</th>
               <th className="px-5 py-3.5 text-right">حالة اليوم</th>
-              <th className="px-5 py-3.5"><span className="sr-only">الإجراءات</span></th>
+              <th className="px-5 py-3.5">
+                <span className="sr-only">الإجراءات</span>
+              </th>
             </tr>
           </thead>
+
           <tbody>
-            {rows.map((student) => {
-              const studentGroup = groupOf(student.group);
-              const studentStatus = STATUS[student.status] ?? STATUS.present;
-              return (
-                <tr key={student.id}>
-                  <td className="border-t border-line px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <Avatar variant={student.gender === "f" ? "girl" : "boy"} palette={student.color} />
-                      <strong className="text-ink">{student.name}</strong>
-                    </div>
-                  </td>
-                  <td className="border-t border-line px-5 py-4">
-                    <div className="flex flex-col">
-                      <strong>{studentGroup.name}</strong>
-                      <span className="text-xs text-muted">{studentGroup.level}</span>
-                    </div>
-                  </td>
-                  <td className="border-t border-line px-5 py-4 text-muted">{studentGroup.teacher}</td>
-                  <td className="border-t border-line px-5 py-4">
-                    <div className="flex min-w-36 items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-line">
-                        <div className="h-full rounded-full bg-brand" style={{ width: `${student.progress}%` }} />
+            {loading ? (
+              <TableStateRow colSpan={6} loading />
+            ) : rows.length === 0 ? (
+              <TableStateRow colSpan={6} empty />
+            ) : (
+              rows.map(({ student, detail, group, attendance }) => {
+                const status = attendance
+                  ? ATTENDANCE_STATUS[attendance.status]
+                  : null;
+
+                return (
+                  <tr key={student.id}>
+                    <td className="border-t border-line px-5 py-4">
+                      <div className="flex items-center gap-3">
+                        <Avatar variant="boy" palette="amber" />
+                        <div>
+                          <strong className="block text-ink">
+                            {studentName(student)}
+                          </strong>
+                          <span className="text-xs text-muted">
+                            {student.schoolLevel || 'بدون مستوى'}
+                          </span>
+                        </div>
                       </div>
-                      <b className="tabular-nums">{student.progress}%</b>
-                    </div>
-                  </td>
-                  <td className="border-t border-line px-5 py-4">
-                    <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${studentStatus.tone === "danger" ? "bg-danger-soft text-danger" : studentStatus.tone === "warning" ? "bg-gold-soft text-[#9a6b19]" : "bg-brand-soft text-brand"}`}>
-                      {studentStatus.label}
-                    </span>
-                  </td>
-                  <td className="border-t border-line px-5 py-4">
-                    <div className="flex justify-end gap-1">
-                      <button className="rounded-lg p-2 text-muted hover:bg-canvas" type="button" aria-label={`عرض ${student.name}`}><Eye size={18} /></button>
-                      <button className="rounded-lg p-2 text-muted hover:bg-canvas" type="button" aria-label={`تعديل ${student.name}`}><Pencil size={18} /></button>
-                      <button className="rounded-lg p-2 text-muted hover:bg-canvas" type="button" aria-label={`المزيد عن ${student.name}`}><MoreVertical size={18} /></button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="border-t border-line px-5 py-10 text-center text-muted">لا توجد نتائج مطابقة</td>
-              </tr>
+                    </td>
+
+                    <td className="border-t border-line px-5 py-4">
+                      {group ? (
+                        <div className="flex flex-col">
+                          <strong>{group.name}</strong>
+                          <span className="text-xs text-muted">
+                            {groupAgeRange(group)} • {groupCapacityLabel(group)}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-muted">غير مسجل في حلقة</span>
+                      )}
+                    </td>
+
+                    <td className="border-t border-line px-5 py-4 text-muted">
+                      {groupTeacherNames(group)}
+                    </td>
+
+                    <td className="border-t border-line px-5 py-4">
+                      {detail.progress ? (
+                        <div className="flex flex-col gap-0.5">
+                          <strong className="text-ink">
+                            {formatNumber(
+                              detail.progress.totalRecordedVerses
+                            )}{' '}
+                            آية مسجلة
+                          </strong>
+                          <span className="text-xs text-muted">
+                            {formatNumber(detail.progress.totalSessions)}{' '}
+                            جلسة • تقييم{' '}
+                            {detail.progress.averageEvaluation ?? '—'}/5
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-muted">لا توجد بيانات</span>
+                      )}
+                    </td>
+
+                    <td className="border-t border-line px-5 py-4">
+                      <Badge variant={status?.variant || 'neutral'}>
+                        {status?.label || 'لم يُسجّل'}
+                      </Badge>
+                    </td>
+
+                    <td className="border-t border-line px-5 py-4">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          className="rounded-lg p-2 text-muted hover:bg-canvas"
+                          type="button"
+                          aria-label={`عرض ${studentName(student)}`}
+                          onClick={() =>
+                            setSelectedRow({
+                              student,
+                              detail,
+                              group,
+                              attendance,
+                            })
+                          }
+                        >
+                          <Eye size={18} />
+                        </button>
+
+                        <button
+                          className="rounded-lg p-2 text-muted hover:bg-canvas"
+                          type="button"
+                          aria-label={`تعديل ${studentName(student)}`}
+                          onClick={() => openEdit(student)}
+                        >
+                          <Pencil size={18} />
+                        </button>
+
+                        {isAdmin && !student.isArchived ? (
+                          <button
+                            className="rounded-lg p-2 text-muted hover:bg-danger-soft hover:text-danger"
+                            type="button"
+                            aria-label={`أرشفة ${studentName(student)}`}
+                            onClick={() => setConfirmArchive(student)}
+                          >
+                            <Archive size={18} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
+
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          onChange={setPage}
+          disabled={loading}
+        />
       </Card>
+
+      <Modal
+        isOpen={Boolean(selectedRow)}
+        onClose={() => setSelectedRow(null)}
+        title="بيانات الطالب"
+        maxWidth="max-w-2xl"
+      >
+        {selectedRow ? (
+          <div className="space-y-5 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Avatar variant="boy" palette="amber" size="lg" />
+                <div>
+                  <h4 className="text-base font-extrabold text-ink">
+                    {studentName(selectedRow.student)}
+                  </h4>
+                  <p className="text-xs text-muted">
+                    {selectedRow.student.schoolLevel || 'بدون مستوى'}
+                  </p>
+                </div>
+              </div>
+
+              <Badge
+                variant={
+                  selectedRow.student.isArchived ? 'neutral' : 'success'
+                }
+              >
+                {selectedRow.student.isArchived ? 'مؤرشف' : 'نشط'}
+              </Badge>
+            </div>
+
+            <div className="grid gap-3 rounded-2xl border border-line bg-canvas/50 p-4 sm:grid-cols-2">
+              <div>
+                <span className="block text-xs text-muted">تاريخ الميلاد</span>
+                <strong>{formatDate(selectedRow.student.dateOfBirth)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">هاتف الولي</span>
+                <strong dir="ltr" className="tabular-nums">
+                  {selectedRow.student.guardianPhone || '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">المحفوظ سابقاً</span>
+                <strong>
+                  {selectedRow.student.initialMemorization || '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="block text-xs text-muted">تاريخ التسجيل</span>
+                <strong>{formatDate(selectedRow.student.createdAt)}</strong>
+              </div>
+            </div>
+
+            <div className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-2">
+              <div>
+                <span className="block text-xs text-muted">الحلقة</span>
+                <strong>{selectedRow.group?.name || 'غير مسجل'}</strong>
+                {selectedRow.group ? (
+                  <span className="mt-1 block text-xs text-muted">
+                    {groupAgeRange(selectedRow.group)} •{' '}
+                    {groupTeacherNames(selectedRow.group)}
+                  </span>
+                ) : null}
+              </div>
+
+              <div>
+                <span className="block text-xs text-muted">حالة اليوم</span>
+                <Badge
+                  variant={
+                    selectedRow.attendance
+                      ? ATTENDANCE_STATUS[selectedRow.attendance.status]
+                          ?.variant || 'neutral'
+                      : 'neutral'
+                  }
+                >
+                  {selectedRow.attendance
+                    ? ATTENDANCE_STATUS[selectedRow.attendance.status]?.label ||
+                      selectedRow.attendance.status
+                    : 'لم يُسجّل'}
+                </Badge>
+              </div>
+
+              <div className="sm:col-span-2">
+                <span className="block text-xs text-muted">ملخص الحفظ</span>
+                {selectedRow.detail.progress ? (
+                  <p className="mt-1 leading-relaxed">
+                    {formatNumber(
+                      selectedRow.detail.progress.newSessions
+                    )}{' '}
+                    جلسة حفظ جديد،{' '}
+                    {formatNumber(
+                      selectedRow.detail.progress.revisionSessions
+                    )}{' '}
+                    جلسة مراجعة، مجموع الآيات المسجلة{' '}
+                    {formatNumber(
+                      selectedRow.detail.progress.totalRecordedVerses
+                    )}
+                    ، ومتوسط التقييم{' '}
+                    {selectedRow.detail.progress.averageEvaluation ?? '—'}/5.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-muted">لا توجد بيانات حفظ.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(editingStudent)}
+        onClose={() => setEditingStudent(null)}
+        title="تعديل بيانات الطالب"
+        maxWidth="max-w-2xl"
+      >
+        {editingStudent && editForm ? (
+          <form onSubmit={handleEditSubmit} noValidate className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                name="firstName"
+                label="الاسم"
+                required
+                value={editForm.firstName}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    firstName: event.target.value,
+                  }))
+                }
+                error={editErrors.firstName}
+              />
+              <TextField
+                name="lastName"
+                label="اللقب"
+                required
+                value={editForm.lastName}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    lastName: event.target.value,
+                  }))
+                }
+                error={editErrors.lastName}
+              />
+              <TextField
+                name="dateOfBirth"
+                label="تاريخ الميلاد"
+                required
+                type="date"
+                value={editForm.dateOfBirth}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    dateOfBirth: event.target.value,
+                  }))
+                }
+                error={editErrors.dateOfBirth}
+              />
+              <TextField
+                name="guardianPhone"
+                label="هاتف ولي الأمر"
+                required
+                dir="ltr"
+                value={editForm.guardianPhone}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    guardianPhone: event.target.value,
+                  }))
+                }
+                error={editErrors.guardianPhone}
+              />
+              <SelectField
+                name="schoolLevel"
+                label="المستوى الدراسي"
+                required
+                value={editForm.schoolLevel}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    schoolLevel: event.target.value,
+                  }))
+                }
+                error={editErrors.schoolLevel}
+              >
+                <option value="">اختر...</option>
+                {SCHOOL_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                name="initialMemorization"
+                label="المحفوظ سابقاً"
+                value={editForm.initialMemorization}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    initialMemorization: event.target.value,
+                  }))
+                }
+              />
+            </div>
+
+            <ErrorNotice error={localError} />
+
+            <div className="flex justify-end gap-2.5 border-t border-line pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingStudent(null)}
+                disabled={saving}
+              >
+                إلغاء
+              </Button>
+              <Button type="submit" loading={saving}>
+                حفظ التعديلات
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmArchive)}
+        title="أرشفة الطالب"
+        description={
+          confirmArchive
+            ? `سيتم أرشفة ${studentName(
+                confirmArchive
+              )}. يمكن استرجاعه لاحقاً من خلال تصفية المؤرشفين.`
+            : ''
+        }
+        confirmLabel="أرشفة"
+        danger
+        loading={saving}
+        onConfirm={handleArchive}
+        onClose={() => setConfirmArchive(null)}
+      />
     </section>
   );
 }

@@ -4,7 +4,7 @@
 **Project:** Quran School Management Desktop Application  
 **Institution:** ENSIA — Software Engineering Module  
 **Academic Year:** 2026/2027  
-**Frontend Stack:** React + JavaScript  
+**Frontend Stack:** React + JavaScript + Zustand  
 **Backend Stack:** Express.js + SQLite  
 **Architecture:** Host–Client, LAN-based
 
@@ -20,13 +20,15 @@ The objective is to structure the frontend so that integrating the real backend 
 
 **Core principle: UI components must never depend directly on mock data or API implementation details.**
 
-All data access must go through a centralized service layer.
+All data access must go through feature-specific Zustand stores.
+
+**The UI must communicate only with Zustand stores.** Each feature's store is responsible for reading and writing mock data during frontend development and, later, making the corresponding API requests to the backend. When the backend becomes available, the data-access implementation inside the stores is changed; UI components should not need to change.
 
 ---
 
 ## 2. Recommended Frontend Architecture
 
-Use a simple feature-based structure with a separate API/service layer.
+Use a feature-based structure, with one Zustand store per feature and a shared API client for backend communication.
 
 ```text
 src/
@@ -46,19 +48,20 @@ src/
 │   ├── Payments/
 │   └── Reports/
 │
+├── stores/
+│   ├── studentStore.js
+│   ├── teacherStore.js
+│   ├── groupStore.js
+│   ├── attendanceStore.js
+│   ├── memorizationStore.js
+│   ├── paymentStore.js
+│   ├── reportStore.js
+│   └── authStore.js
+│
 ├── services/
-│   ├── api/
-│   │   ├── client.js
-│   │   └── config.js
-│   │
-│   ├── studentService.js
-│   ├── teacherService.js
-│   ├── groupService.js
-│   ├── attendanceService.js
-│   ├── memorizationService.js
-│   ├── paymentService.js
-│   ├── reportService.js
-│   └── authService.js
+│   └── api/
+│       ├── client.js
+│       └── config.js
 │
 ├── mocks/
 │   ├── students.js
@@ -68,12 +71,7 @@ src/
 │   └── ...
 │
 ├── hooks/
-│   ├── useStudents.js
-│   ├── useGroups.js
-│   └── ...
-│
-├── context/
-│   └── AuthContext.jsx
+│   └── (other reusable, non-data hooks)
 │
 ├── utils/
 │   ├── formatters.js
@@ -83,9 +81,7 @@ src/
 └── main.jsx
 ```
 
-This is a suggested structure, not a requirement to create every file immediately.
-
----
+This is a suggested structure, not a requirement to create every file immediately. Install Zustand with `npm install zustand`.
 
 ## 3. Data Flow
 
@@ -93,125 +89,163 @@ Every feature should follow this flow:
 
 ```text
        React Page / Component
-                 |
-                 v
-            Custom Hook
-                 |
-                 v
-              Service
-                 |
-          +------+------+
-          |             |
-          v             v
-      Mock Data     Real API
-          |             |
-          +------+------+
-                 |
-                 v
-           Return Data
-                 |
-                 v
-          React Component
+                |
+                | reads state / calls actions
+                v
+       Feature Zustand Store
+                |
+        +-------+-------+
+        |               |
+        v               v
+    Mock Data        API Client
+    (initially)      (later)
+                        |
+                        v
+                  Express Backend
 ```
 
-The UI should not know whether its data comes from a mock file or the backend.
+The Zustand store is the boundary between the UI and the data source. It owns the feature's state (such as records, loading status, and errors) and exposes actions for all data operations.
 
----
+The UI must never import mock datasets, call the API client, or communicate directly with a service/data provider. It reads state from the relevant store and invokes that store's actions. The store decides whether an operation uses mock data or the backend.
 
-## 4. Service Layer (Most Important Rule)
+This keeps the UI independent of the data source: switching to the backend should require changes only in the stores (and shared API configuration/client where necessary), not in pages or components.
 
-Each feature must have its own service.
+## 4. Zustand Stores (Most Important Rule)
 
-For example, `studentService.js`:
+Use Zustand for frontend state management. Each feature must have its own Zustand store, and that store is responsible for communicating with the current data source.
+
+Install Zustand:
+
+```bash
+npm install zustand
+```
+
+For example, `stores/studentStore.js`:
 
 ```javascript
+import { create } from "zustand";
 import { mockStudents } from "../mocks/students";
 
-export const studentService = {
-  async getAll() {
-    return mockStudents;
+export const useStudentStore = create((set) => ({
+  students: [],
+  loading: false,
+  error: null,
+
+  fetchStudents: async () => {
+    set({ loading: true, error: null });
+
+    try {
+      // Temporary mock-data implementation.
+      // Replace this operation with an API request when the backend is ready.
+      set({ students: [...mockStudents] });
+    } catch (error) {
+      set({ error: error.message || "Failed to load students" });
+    } finally {
+      set({ loading: false });
+    }
   },
 
-  async getById(id) {
-    return mockStudents.find(
-      (student) => student.id === Number(id)
-    );
-  },
+  createStudent: async (studentData) => {
+    const newStudent = { id: Date.now(), ...studentData };
 
-  async create(studentData) {
-    // Temporary mock implementation
-    const newStudent = {
-      id: Date.now(),
-      ...studentData,
-    };
-
+    // Temporary mock-data implementation.
     mockStudents.push(newStudent);
+    set((state) => ({ students: [...state.students, newStudent] }));
 
     return newStudent;
   },
 
-  async update(id, studentData) {
-    // Temporary mock implementation
-    return { id, ...studentData };
+  updateStudent: async (id, studentData) => {
+    const updatedStudent = { id: Number(id), ...studentData };
+
+    // Temporary mock-data implementation.
+    set((state) => ({
+      students: state.students.map((student) =>
+        student.id === Number(id) ? { ...student, ...updatedStudent } : student
+      ),
+    }));
+
+    return updatedStudent;
   },
 
-  async archive(id) {
+  archiveStudent: async (id) => {
+    // Temporary mock-data implementation.
+    set((state) => ({
+      students: state.students.map((student) =>
+        student.id === Number(id)
+          ? { ...student, isArchived: true }
+          : student
+      ),
+    }));
+
     return { success: true, id };
   },
-};
+}));
 ```
 
-Later, the implementation can be replaced with:
+When the backend is ready, replace the mock-data operations inside the store actions with calls to the shared API client. For example:
 
 ```javascript
-import { api } from "./api/client";
+import { create } from "zustand";
+import { api } from "../services/api/client";
 
-export const studentService = {
-  async getAll(params = {}) {
-    const response = await api.get("/students", {
-      params,
-    });
+export const useStudentStore = create((set) => ({
+  students: [],
+  loading: false,
+  error: null,
 
-    return response.data.data;
+  fetchStudents: async (params = {}) => {
+    set({ loading: true, error: null });
+
+    try {
+      const response = await api.get("/students", { params });
+      set({ students: response.data.data });
+    } catch (error) {
+      set({ error: error.message || "Failed to load students" });
+    } finally {
+      set({ loading: false });
+    }
   },
 
-  async getById(id) {
-    const response = await api.get(`/students/${id}`);
-
-    return response.data.data;
+  createStudent: async (studentData) => {
+    const response = await api.post("/students", studentData);
+    const newStudent = response.data.data;
+    set((state) => ({ students: [...state.students, newStudent] }));
+    return newStudent;
   },
 
-  async create(studentData) {
-    const response = await api.post(
-      "/students",
-      studentData
-    );
-
-    return response.data.data;
+  updateStudent: async (id, studentData) => {
+    const response = await api.patch(`/students/${id}`, studentData);
+    const updatedStudent = response.data.data;
+    set((state) => ({
+      students: state.students.map((student) =>
+        student.id === Number(id) ? updatedStudent : student
+      ),
+    }));
+    return updatedStudent;
   },
 
-  async update(id, studentData) {
-    const response = await api.patch(
-      `/students/${id}`,
-      studentData
-    );
-
-    return response.data.data;
+  archiveStudent: async (id) => {
+    await api.patch(`/students/${id}/archive`);
+    set((state) => ({
+      students: state.students.map((student) =>
+        student.id === Number(id)
+          ? { ...student, isArchived: true }
+          : student
+      ),
+    }));
+    return { success: true, id };
   },
-
-  async archive(id) {
-    return api.patch(`/students/${id}/archive`);
-  },
-};
+}));
 ```
 
-**The component does not change. Only the service implementation changes.**
+The examples show the two implementations for clarity. In the actual project, keep the store's public state and action names stable while changing only how those actions obtain or persist data.
 
----
+**The UI must only interact with Zustand stores.** Do not create a second data-access path through components, pages, or custom data-fetching hooks. The store for each feature is the single place responsible for communicating with mock data now and the backend later.
 
 ## 5. API Client
 
-Create one centralized HTTP client.
+Create one centralized HTTP client. It is used by Zustand stores when the application is connected to the real backend; UI components must never use it directly.
 
 For example, using Axios:
 
@@ -293,55 +327,27 @@ Avoid putting mock arrays directly inside React components.
 
 ---
 
-## 7. Custom Hooks
+## 7. Using Zustand in React Components
 
-Components should consume data through custom hooks.
+Components should read state and invoke actions directly from the relevant Zustand store. Do not add custom data-fetching hooks that create a separate state layer around the stores.
 
-Example: `hooks/useStudents.js`
-
-```javascript
-import { useEffect, useState } from "react";
-import { studentService } from "../services/studentService";
-
-export function useStudents() {
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    async function fetchStudents() {
-      try {
-        setLoading(true);
-
-        const data = await studentService.getAll();
-
-        setStudents(data);
-      } catch (err) {
-        setError(err);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchStudents();
-  }, []);
-
-  return {
-    students,
-    loading,
-    error,
-  };
-}
-```
-
-A React page then uses:
+Example:
 
 ```jsx
+import { useEffect } from "react";
+import { useStudentStore } from "../stores/studentStore";
+
 function StudentsPage() {
-  const { students, loading, error } = useStudents();
+  const students = useStudentStore((state) => state.students);
+  const loading = useStudentStore((state) => state.loading);
+  const error = useStudentStore((state) => state.error);
+  const fetchStudents = useStudentStore((state) => state.fetchStudents);
+
+  useEffect(() => {
+    fetchStudents();
+  }, [fetchStudents]);
 
   if (loading) return <p>Loading...</p>;
-
   if (error) return <p>Something went wrong.</p>;
 
   return (
@@ -356,9 +362,9 @@ function StudentsPage() {
 }
 ```
 
-The hook remains unchanged when switching from mock data to the real backend.
+For mutations, call the corresponding store action (for example, `createStudent`, `updateStudent`, or `archiveStudent`) from the component's event handler.
 
----
+The component does not know whether the store uses mock data or the backend. Keep the store's public state shape and action names stable so the UI remains unchanged during backend integration.
 
 ## 8. API Contract Consistency
 
@@ -429,41 +435,46 @@ When integrating the backend, replace the mock authentication service with real 
 
 ## 10. Switching from Mock Data to the Backend
 
-To make integration straightforward, use one environment/configuration switch.
+The integration boundary is each feature's Zustand store. During frontend development, store actions use mock datasets. Once the backend is ready, modify those actions to call the shared API client instead.
 
-For example:
-
-`services/config.js`
+For example, a store action changes from:
 
 ```javascript
-export const USE_MOCK_DATA = true;
+fetchStudents: async () => {
+  set({ loading: true, error: null });
+
+  try {
+    set({ students: [...mockStudents] });
+  } catch (error) {
+    set({ error: error.message });
+  } finally {
+    set({ loading: false });
+  }
+},
 ```
 
-The service layer can use this flag to select mock or real implementations.
+to:
 
-Alternatively, keep separate implementations:
+```javascript
+fetchStudents: async () => {
+  set({ loading: true, error: null });
 
-```text
-services/
-├── mock/
-│   ├── studentService.js
-│   └── groupService.js
-│
-├── api/
-│   ├── client.js
-│   ├── studentService.js
-│   └── groupService.js
-│
-└── index.js
+  try {
+    const response = await api.get("/students");
+    set({ students: response.data.data });
+  } catch (error) {
+    set({ error: error.message });
+  } finally {
+    set({ loading: false });
+  }
+},
 ```
 
-This is preferable when the two implementations become substantial.
+Apply the same approach to create, update, archive, and other feature operations. Keep the store's exported hook, state properties, and action names unchanged.
 
-The UI always imports services from one stable entry point.
+The API client and its configuration remain centralized under `services/api/`. Only stores should import and use that client. If the backend response shape differs from the frontend's agreed data model, transform it inside the store (or a helper used exclusively by the store), never in UI components.
 
-When the backend is ready, change the service selection rather than modifying components.
-
----
+**Backend integration should be a store-layer change, not a UI rewrite.** Pages and components continue selecting state and calling the same Zustand actions.
 
 ## 11. Development Rules
 
@@ -471,39 +482,40 @@ Every frontend developer must follow these rules:
 
 1. Never import mock data directly into pages or components.
 2. Never write API requests directly inside UI components.
-3. Use services for all data operations.
-4. Use custom hooks to manage reusable data-fetching logic.
-5. Keep mock data consistent with the agreed API contract.
-6. Handle loading, empty, success, and error states.
-7. Keep authentication state centralized.
-8. Never rely on frontend role checks for actual security.
-9. Use reusable components for common UI elements.
-10. Do not introduce unnecessary dependencies or abstractions.
-
----
+3. Use Zustand for frontend state management.
+4. Create a dedicated Zustand store for each feature/service.
+5. Each store must own its feature's state and all data-access actions, including communication with mock data during development and the backend after integration.
+6. UI components must read state from and call actions on Zustand stores only.
+7. Keep each store's public state shape and action names stable when switching data sources.
+8. Keep mock data consistent with the agreed API contract.
+9. Handle loading, empty, success, and error states in the store/UI as appropriate.
+10. Keep authentication state centralized in an authentication store.
+11. Never rely on frontend role checks for actual security.
+12. Use reusable components for common UI elements.
+13. Do not introduce unnecessary dependencies or abstractions.
 
 ## 12. Definition of Done
 
 A frontend feature is ready for backend integration when:
 
 - Its UI is implemented.
-- It uses a dedicated service.
-- It does not directly access mock datasets.
+- It uses a dedicated Zustand store.
+- All feature state and data operations are handled by that store.
+- The UI reads from and calls actions on the store only.
+- The UI does not directly access mock datasets or make API requests.
 - Mock data follows the agreed data structures.
-- CRUD operations are simulated where applicable.
+- CRUD operations are simulated by store actions where applicable.
 - Loading and error states are handled.
 - Role-based UI behavior is implemented.
-- The service methods are documented.
+- Store state properties and actions are documented.
 - The API endpoints and expected request/response structures are identified.
-
----
 
 # Final Principle
 
 **Build the frontend as if the backend already exists.**
 
-Mock data is only a temporary data provider.
+Use Zustand as the frontend state-management layer. Every feature/service must have its own Zustand store, and that store is responsible for communicating with the current data source: mock data during frontend development and the real backend after integration.
 
-React components should depend on services, services should implement the agreed API contract, and the API client should centralize communication with the backend.
+React components and pages must communicate only with Zustand stores. They must not import mock data, call service/data-access modules, or make HTTP requests directly.
 
-When backend development is finished and both repositories are integrated, the frontend team should only need to replace mock service implementations with real HTTP requests—not rebuild the application.
+The stores should expose stable state properties and actions regardless of the underlying data source. When backend development is finished, integration should require changing the data-access logic inside the stores (and shared API client/configuration where necessary)—not changing the UI.
