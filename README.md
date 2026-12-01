@@ -15,7 +15,7 @@ A desktop and web frontend application for managing a Quran memorization school,
 
 ---
 
-## Getting Started
+## Getting Started 
 
 ### Prerequisites
 
