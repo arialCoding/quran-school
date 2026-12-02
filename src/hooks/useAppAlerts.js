@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   useAttendanceStore,
   useAuthStore,
@@ -9,6 +10,7 @@ import { todayISO } from '../utils/apiFormat';
 import { buildAlerts } from '../utils/alerts';
 
 export function useAppAlerts() {
+  const { pathname } = useLocation();
   const role = useAuthStore((state) => state.user?.role);
 
   const groups = useGroupStore((state) => state.groups);
@@ -26,8 +28,13 @@ export function useAppAlerts() {
 
   useEffect(() => {
     fetchGroups({ limit: 100 });
+  }, [fetchGroups]);
+
+  // Refresh dashboard metrics on navigation so attendance and income reflect
+  // records saved on other pages without requiring a full app reload.
+  useEffect(() => {
     fetchDashboard();
-  }, [fetchGroups, fetchDashboard]);
+  }, [fetchDashboard, pathname]);
 
   const groupIdsKey = groups.map((group) => group.id).join(',');
 
@@ -38,7 +45,7 @@ export function useAppAlerts() {
       groups.map((group) => group.id),
       { from: todayISO(), to: todayISO() }
     );
-  }, [fetchGroupsAttendanceStats, groupIdsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fetchGroupsAttendanceStats, groupIdsKey, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return useMemo(
     () => buildAlerts({ dashboard, groups, groupStatsById, role }),

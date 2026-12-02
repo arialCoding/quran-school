@@ -29,7 +29,6 @@ import {
 } from '../../stores';
 import {
   formatNumber,
-  getActiveEnrollment,
   getErrorMessage,
   groupAgeRange,
   groupCapacityLabel,
@@ -57,13 +56,10 @@ function groupToForm(group) {
 
 function AssignStudentModal({ group, onClose, onEnrolled }) {
   const students = useStudentStore((state) => state.students);
-  const studentDetails = useStudentStore((state) => state.studentDetails);
   const pagination = useStudentStore((state) => state.pagination);
   const loading = useStudentStore((state) => state.loading);
   const studentsError = useStudentStore((state) => state.error);
-  const fetchStudentOverview = useStudentStore(
-    (state) => state.fetchStudentOverview
-  );
+  const fetchStudents = useStudentStore((state) => state.fetchStudents);
   const enrollStudent = useEnrollmentStore((state) => state.enrollStudent);
   const saving = useEnrollmentStore((state) => state.saving);
 
@@ -76,13 +72,13 @@ function AssignStudentModal({ group, onClose, onEnrolled }) {
 
   const loadStudents = useCallback(
     () =>
-      fetchStudentOverview({
+      fetchStudents({
         page,
         limit: 20,
         isArchived: false,
         ...(debouncedQuery.trim() ? { search: debouncedQuery.trim() } : {}),
       }),
-    [fetchStudentOverview, page, debouncedQuery]
+    [fetchStudents, page, debouncedQuery]
   );
 
   useEffect(() => {
@@ -91,13 +87,8 @@ function AssignStudentModal({ group, onClose, onEnrolled }) {
 
   const eligibleStudents = useMemo(
     () =>
-      students.filter(
-        (student) =>
-          !getActiveEnrollment(
-            studentDetails[String(student.id)]?.enrollments
-          )
-      ),
-    [students, studentDetails]
+      students.filter((student) => !student.currentGroup),
+    [students]
   );
 
   const atCapacity =

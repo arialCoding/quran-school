@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Archive,
+  ArrowRightLeft,
   Download,
   Eye,
   Pencil,
@@ -22,6 +23,7 @@ import PageBanner from '../../components/layout/PageBanner';
 import { ROUTES } from '../../constants/routes';
 import {
   useAuthStore,
+  useEnrollmentStore,
   useGroupStore,
   useStudentStore,
 } from '../../stores';
@@ -37,6 +39,7 @@ import {
   groupTeacherNames,
   studentName,
   SCHOOL_LEVELS,
+  todayISO,
 } from '../../utils/apiFormat';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
@@ -51,6 +54,165 @@ function studentToForm(student) {
     schoolLevel: student.schoolLevel ?? '',
     initialMemorization: student.initialMemorization ?? '',
   };
+}
+
+function MoveStudentModal({ student, groups, onClose, onMoved }) {
+  const enrollStudent = useEnrollmentStore((state) => state.enrollStudent);
+  const endEnrollment = useEnrollmentStore((state) => state.endEnrollment);
+  const saving = useEnrollmentStore((state) => state.saving);
+
+  const [targetGroupId, setTargetGroupId] = useState('');
+  const [moveDate, setMoveDate] = useState(todayISO());
+  const [localError, setLocalError] = useState('');
+
+  useEffect(() => {
+    if (!student) return;
+
+    setTargetGroupId('');
+    setMoveDate(todayISO());
+    setLocalError('');
+  }, [student]);
+
+  const currentGroup = student?.currentGroup ?? null;
+  const targetGroups = groups.filter(
+    (group) =>
+      group.isActive !== false &&
+      String(group.id) !== String(currentGroup?.id)
+  );
+  const targetGroup = groups.find(
+    (group) => String(group.id) === String(targetGroupId)
+  );
+  const atCapacity =
+    Boolean(targetGroup) &&
+    Number(targetGroup.maxCapacity) > 0 &&
+    Number(targetGroup.currentCapacity) >= Number(targetGroup.maxCapacity);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setLocalError('');
+
+    if (!student) return;
+    if (!targetGroupId || !moveDate) {
+      setLocalError('اختر الحلقة الجديدة وحدد تاريخ النقل.');
+      return;
+    }
+    if (String(targetGroupId) === String(currentGroup?.id)) {
+      setLocalError('الطالب مسجل بالفعل في هذه الحلقة.');
+      return;
+    }
+    if (atCapacity) {
+      setLocalError('الحلقة الجديدة وصلت إلى سعتها القصوى.');
+      return;
+    }
+    if (currentGroup && !currentGroup.enrollmentId) {
+      setLocalError('تعذر تحديد تسجيل الطالب الحالي. حدّث الصفحة وحاول مجدداً.');
+      return;
+    }
+
+    try {
+      if (currentGroup?.enrollmentId) {
+        await endEnrollment(currentGroup.enrollmentId, { endDate: moveDate });
+      }
+
+      await enrollStudent({
+        studentId: Number(student.id),
+        groupId: Number(targetGroupId),
+        startDate: moveDate,
+      });
+
+      onMoved?.();
+    } catch (error) {
+      setLocalError(getErrorMessage(error));
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={Boolean(student)}
+      onClose={onClose}
+      title={currentGroup ? 'نقل الطالب إلى حلقة أخرى' : 'إسناد الطالب إلى حلقة'}
+      maxWidth="max-w-lg"
+    >
+      {student ? (
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <div className="rounded-xl bg-canvas px-3.5 py-3 text-sm">
+            <span className="block text-xs text-muted">الطالب</span>
+            <strong className="mt-0.5 block text-ink">
+              {studentName(student)}
+            </strong>
+            <span className="mt-1 block text-xs text-muted">
+              الحلقة الحالية:{' '}
+              <b className="text-ink">{currentGroup?.name || 'غير مسجل'}</b>
+            </span>
+          </div>
+
+          <ErrorNotice error={localError} />
+
+          <SelectField
+            name="targetGroupId"
+            label="الحلقة الجديدة"
+            required
+            value={targetGroupId}
+            onChange={(event) => setTargetGroupId(event.target.value)}
+            disabled={saving}
+          >
+            <option value="">اختر حلقة</option>
+            {targetGroups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name} ({groupCapacityLabel(group)})
+              </option>
+            ))}
+          </SelectField>
+
+          {targetGroups.length === 0 ? (
+            <p className="text-sm text-muted">
+              لا توجد حلقات نشطة أخرى متاحة للنقل إليها.
+            </p>
+          ) : null}
+
+          {atCapacity ? (
+            <ErrorNotice error="الحلقة الجديدة وصلت إلى سعتها القصوى." />
+          ) : null}
+
+          <TextField
+            name="moveDate"
+            label="تاريخ النقل"
+            type="date"
+            required
+            value={moveDate}
+            onChange={(event) => setMoveDate(event.target.value)}
+            disabled={saving}
+          />
+
+          {currentGroup ? (
+            <p className="text-xs text-muted">
+              سيتم إنهاء تسجيل الطالب في «{currentGroup.name}» في تاريخ النقل،
+              ثم تسجيله في الحلقة الجديدة.
+            </p>
+          ) : null}
+
+          <div className="flex justify-end gap-2.5 border-t border-line pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={saving}
+            >
+              إلغاء
+            </Button>
+            <Button
+              type="submit"
+              icon={<ArrowRightLeft size={16} />}
+              loading={saving}
+              disabled={!targetGroupId || atCapacity || targetGroups.length === 0}
+            >
+              {currentGroup ? 'نقل الطالب' : 'إسناد الطالب'}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </Modal>
+  );
 }
 
 export default function StudentsPage() {
@@ -86,7 +248,9 @@ export default function StudentsPage() {
   const [editForm, setEditForm] = useState(null);
   const [editErrors, setEditErrors] = useState({});
   const [confirmArchive, setConfirmArchive] = useState(null);
+  const [movingStudent, setMovingStudent] = useState(null);
   const [localError, setLocalError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
     fetchGroups({ limit: 100 });
@@ -211,6 +375,15 @@ export default function StudentsPage() {
       />
 
       <ErrorNotice error={error || localError} onRetry={loadStudents} />
+
+      {successMessage ? (
+        <div
+          role="status"
+          className="rounded-xl border border-brand/20 bg-brand-soft px-3.5 py-3 text-xs font-medium text-brand"
+        >
+          {successMessage}
+        </div>
+      ) : null}
 
       {detailsLoading && !loading ? (
         <p className="text-xs text-muted" role="status">
@@ -377,6 +550,22 @@ export default function StudentsPage() {
                         >
                           <Pencil size={18} />
                         </button>
+
+                        {isAdmin && !student.isArchived ? (
+                          <button
+                            className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-brand"
+                            type="button"
+                            aria-label={`نقل ${studentName(student)} إلى حلقة أخرى`}
+                            title="نقل إلى حلقة أخرى"
+                            onClick={() => {
+                              setLocalError('');
+                              setSuccessMessage('');
+                              setMovingStudent(student);
+                            }}
+                          >
+                            <ArrowRightLeft size={18} />
+                          </button>
+                        ) : null}
 
                         {isAdmin && !student.isArchived ? (
                           <button
@@ -629,6 +818,17 @@ export default function StudentsPage() {
           </form>
         ) : null}
       </Modal>
+
+      <MoveStudentModal
+        student={movingStudent}
+        groups={groups}
+        onClose={() => setMovingStudent(null)}
+        onMoved={async () => {
+          setMovingStudent(null);
+          setSuccessMessage('تم نقل الطالب إلى الحلقة الجديدة.');
+          await Promise.all([loadStudents(), fetchGroups({ limit: 100 })]);
+        }}
+      />
 
       <ConfirmDialog
         isOpen={Boolean(confirmArchive)}

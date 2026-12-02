@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { ArrowRight, Layers } from 'lucide-react';
 import Button from '../components/common/Button';
@@ -18,8 +18,9 @@ import Reports from '../pages/Reports/Reports';
 import TeacherCreate from '../pages/Teachers/TeacherCreate';
 import Teachers from '../pages/Teachers/Teachers';
 import Payments from '../pages/Payments/Payments';
+import Settings from '../pages/Settings/Settings';
 import { StudentsProvider } from '../context/StudentsContext';
-import { resetAllStores, useAuthStore } from '../stores';
+import { resetAllStores, useAuthStore, useSchoolStore } from '../stores';
 
 const ALL_ROLES = ['ADMIN', 'TEACHER'];
 const ADMIN_ONLY = ['ADMIN'];
@@ -115,6 +116,7 @@ const SECTION_ROUTES = [
     title: 'الإعدادات',
     subtitle: 'إدارة بيانات المدرسة وتفضيلات النظام العامة.',
     roles: ADMIN_ONLY,
+    element: <Settings />,
   },
 ];
 
@@ -122,6 +124,12 @@ export default function AppRoutes() {
   const user = useAuthStore((state) => state.user);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const logout = useAuthStore((state) => state.logout);
+  const school = useSchoolStore((state) => state.school);
+  const fetchSchool = useSchoolStore((state) => state.fetchSchool);
+
+  useEffect(() => {
+    if (isAuthenticated) fetchSchool();
+  }, [fetchSchool, isAuthenticated]);
 
   // Header/MainLayout currently expect name/role/email.
   // The backend user only has username/role/teacherId.
@@ -130,11 +138,14 @@ export default function AppRoutes() {
 
     return {
       ...user,
-      name: user.username,
+      name:
+        user.role === 'ADMIN'
+          ? school?.directorName || school?.name || user.username
+          : user.username,
       role: user.role === 'ADMIN' ? 'مدير المدرسة' : 'معلم',
       email: '',
     };
-  }, [user]);
+  }, [user, school]);
 
   const handleLogout = async () => {
     await logout();
@@ -186,6 +197,7 @@ export default function AppRoutes() {
             <StudentsProvider>
               <MainLayout
                 supervisor={supervisor}
+                schoolName={school?.name}
                 role={user?.role}
                 onLogout={handleLogout}
               />

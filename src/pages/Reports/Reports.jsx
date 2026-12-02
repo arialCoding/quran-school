@@ -116,9 +116,9 @@ export default function ReportsPage() {
   const groupsError = useGroupStore((state) => state.error);
   const fetchGroups = useGroupStore((state) => state.fetchGroups);
 
-  const students = useStudentStore((state) => state.students);
-  const studentsLoading = useStudentStore((state) => state.loading);
-  const fetchStudents = useStudentStore((state) => state.fetchStudents);
+  const students = useStudentStore((state) => state.studentOptions);
+  const studentsLoading = useStudentStore((state) => state.studentOptionsLoading);
+  const fetchStudents = useStudentStore((state) => state.fetchStudentOptions);
 
   const summaries = useReportStore((state) => state.summaries);
   const summariesLoading = useReportStore((state) => state.summariesLoading);
@@ -144,7 +144,7 @@ export default function ReportsPage() {
 
   // Students for the student filter (scoped to the selected group).
   useEffect(() => {
-    fetchStudents({ limit: 100, ...(groupId ? { groupId: Number(groupId) } : {}) });
+    fetchStudents({ ...(groupId ? { groupId: Number(groupId) } : {}) });
   }, [fetchStudents, groupId]);
 
   const sortedGroups = useMemo(
