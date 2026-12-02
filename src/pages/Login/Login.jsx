@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -13,7 +13,7 @@ import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
 import AuthLayout from '../../components/layout/AuthLayout';
 import { ROUTES } from '../../constants/routes';
-import { useAuthStore } from '../../stores';
+import { useAuthStore, useSetupStore } from '../../stores';
 
 function validateFields(identifier, password) {
   const errors = {};
@@ -37,6 +37,8 @@ export default function Login() {
   const navigate = useNavigate();
   const login = useAuthStore((state) => state.login);
   const isSubmitting = useAuthStore((state) => state.loading);
+  const needsSetup = useSetupStore((state) => state.needsSetup);
+  const checkSetupStatus = useSetupStore((state) => state.checkSetupStatus);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -45,6 +47,14 @@ export default function Login() {
 
   const [fieldErrors, setFieldErrors] = useState({});
   const [authError, setAuthError] = useState('');
+
+  useEffect(() => {
+    checkSetupStatus();
+  }, [checkSetupStatus]);
+
+  if (needsSetup === true) {
+    return <Navigate to={ROUTES.SETUP} replace />;
+  }
 
 
   const handleIdentifierChange = (value) => {

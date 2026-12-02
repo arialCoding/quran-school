@@ -268,6 +268,98 @@ Request:
 
 Response: 200.
 
+## 3.5 First-run setup status
+
+`GET /setup/status`
+
+**Permission:** Public
+
+Tells the client whether the application still needs its first-run setup (no administrator exists yet).
+
+Response — 200:
+
+```json
+{
+  "success": true,
+  "data": { "needsSetup": true }
+}
+```
+
+## 3.6 First-run setup
+
+`POST /setup`
+
+**Permission:** Public — **only while no administrator exists**. Once setup succeeds (or an admin is created with `npm run admin:create`) this endpoint permanently returns `409 SETUP_ALREADY_COMPLETED`.
+
+Creates the supervisor (ADMIN) account and the school profile in a single transaction. The client then logs in with `POST /auth/login`.
+
+Request:
+
+```json
+{
+  "admin": {
+    "username": "supervisor",
+    "password": "Super1234"
+  },
+  "school": {
+    "name": "مدرسة النور لتحفيظ القرآن",
+    "directorName": "أحمد بن علي",
+    "phone": "+213 555 12 34 56",
+    "address": "الجزائر العاصمة"
+  }
+}
+```
+
+- `admin.username`: 3–32 characters, letters, digits, `.`, `_`, `-`.
+- `admin.password`: at least 8 characters, with at least one letter and one digit.
+- `school.name` is required; `directorName`, `phone`, `address` are optional (empty → `null`).
+
+Response — 201:
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": { "id": 1, "username": "supervisor", "role": "ADMIN" },
+    "school": {
+      "name": "مدرسة النور لتحفيظ القرآن",
+      "directorName": "أحمد بن علي",
+      "phone": "+213 555 12 34 56",
+      "address": "الجزائر العاصمة",
+      "updatedAt": "2026-12-01T20:00:00.000Z"
+    }
+  },
+  "message": "Setup completed successfully"
+}
+```
+
+Errors: `400 VALIDATION_ERROR`, `409 SETUP_ALREADY_COMPLETED`.
+
+## 3.7 School information
+
+`GET /school`
+
+**Permission:** Authenticated
+
+Returns the school profile entered during first-run setup (same `school` object as above). `404 SCHOOL_NOT_FOUND` if the installation was initialized without setup (CLI admin script).
+
+`PATCH /school`
+
+**Permission:** ADMIN
+
+Updates the school profile and returns the updated object. Fields are optional, but at least one must be supplied. Empty optional values become `null`. If the profile does not exist (for example, a CLI-created admin), `name` is required and the request creates it. Changes are audit-logged.
+
+Request example:
+
+```json
+{
+  "name": "مدرسة النور",
+  "directorName": "أحمد بن علي",
+  "phone": "+213 555 12 34 56",
+  "address": "الجزائر العاصمة"
+}
+```
+
 ---
 
 # 4. Students
@@ -286,6 +378,12 @@ Base endpoint: `/students`
   "schoolLevel": "Middle School",
   "initialMemorization": "Juz Amma",
   "isArchived": false,
+  "currentGroup": {
+    "id": 3,
+    "name": "Group A",
+    "enrollmentId": 7,
+    "startDate": "2026-09-01"
+  },
   "createdAt": "2026-11-01T10:00:00.000Z",
   "updatedAt": "2026-11-01T10:00:00.000Z"
 }
@@ -335,6 +433,23 @@ GET /students?page=1&limit=20&search=Ahmed&groupId=2
 ```
 
 Teachers automatically receive only students belonging to their assigned groups.
+Each student includes `currentGroup` (or `null`) with the active group and enrollment start date.
+
+## 4.3a Student overview
+
+`GET /students/overview`
+
+**Permission:** ADMIN / TEACHER
+
+Uses the same filters and pagination as `GET /students`, plus optional `date` (`YYYY-MM-DD`, defaults to today). Returns paginated student items with `memorizationProgress` (all-time summary or `null`) and `todayAttendance` (attendance records for `date`) embedded in each item. Teacher data remains restricted to currently assigned groups. This avoids per-student follow-up requests on the roster page.
+
+## 4.3b Student selector options
+
+`GET /students/options`
+
+**Permission:** ADMIN / TEACHER
+
+Returns `{ "items": [{ "id": 1, "firstName": "Ahmed", "lastName": "Benali" }] }` without pagination. Supports optional `search`, `groupId`, and `isArchived` (defaults to `false`). Teacher results are limited to students in their assigned groups.
 
 ## 4.4 Get student details
 
@@ -525,6 +640,7 @@ Request:
 
 Teachers only receive their assigned groups.
 Each group in the paginated response includes a `teachers` array with the teachers currently assigned to it.
+`currentCapacity` is the count of active enrollments and is included in list and single-group responses.
 
 ## 6.4 Get group
 
@@ -857,6 +973,14 @@ Query parameters: `from`, `to`, `page`, `limit`.
 
 Response uses the standard paginated list shape.
 
+## 9.2a Group attendance day bundle
+
+`GET /groups/:id/attendance/day?date=YYYY-MM-DD`
+
+**Permission:** ADMIN / Assigned Teacher
+
+Returns one group-day object containing all students with an enrollment covering that date, all sessions for that date, and their attendance records. The response is `{ groupId, date, students, sessions }`; each session has a `records` array. Historical enrollment dates are included, and teacher group access is enforced. This avoids separate roster, sessions, and per-session attendance requests.
+
 ## 9.3 Session object
 
 {
@@ -1011,6 +1135,14 @@ Rules:
 - `attendanceRate = attended / eligible × 100`, rounded to two decimals.
 - `totalSessions` is the number of distinct sessions with at least one attendance record.
 - `totalRecords` is the number of attendance records.
+
+## 9.8a Bulk attendance statistics
+
+`GET /attendance/stats?from=YYYY-MM-DD&to=YYYY-MM-DD&groupIds=1,2`
+
+**Permission:** ADMIN / TEACHER
+
+Returns `{ from, to, items }` with one statistics item per group and date containing attendance counts, totals, and `attendanceRate`. `groupIds` is optional: admins default to active groups and teachers to their assigned groups. Explicit IDs outside a teacher's assigned groups are rejected. This endpoint supports dashboard and weekly chart aggregation with one request.
 ---
 
 # 10. Payments
@@ -1031,6 +1163,7 @@ All payment operations are administrator-only.
   "periodStart": "2026-11-01",
   "periodEnd": "2026-11-30",
   "notes": null,
+  "student": { "id": 12, "firstName": "Ahmed", "lastName": "Benali" },
   "recordedBy": 1,
   "createdAt": "2026-11-01T10:00:00.000Z"
 }

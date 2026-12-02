@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, KeyRound, Pencil, Plus, Search } from 'lucide-react';
+import { Ban, KeyRound, Pencil, Plus, Search, UserPlus, X } from 'lucide-react';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
@@ -10,10 +10,10 @@ import ErrorNotice from '../../components/common/ErrorNotice';
 import Modal from '../../components/common/Modal';
 import Pagination from '../../components/common/Pagination';
 import TableStateRow from '../../components/common/TableStateRow';
-import { TextField } from '../../components/common/FormField';
+import { SelectField, TextField } from '../../components/common/FormField';
 import PageBanner from '../../components/layout/PageBanner';
 import { ROUTES } from '../../constants/routes';
-import { useTeacherStore } from '../../stores';
+import { useGroupStore, useTeacherStore } from '../../stores';
 import {
   formatNumber,
   getErrorMessage,
@@ -51,6 +51,14 @@ export default function TeachersPage() {
     (state) => state.resetTeacherPassword
   );
 
+  const groups = useGroupStore((state) => state.groups);
+  const groupsLoading = useGroupStore((state) => state.loading);
+  const groupsError = useGroupStore((state) => state.error);
+  const groupSaving = useGroupStore((state) => state.saving);
+  const fetchGroups = useGroupStore((state) => state.fetchGroups);
+  const assignTeacher = useGroupStore((state) => state.assignTeacher);
+  const removeTeacher = useGroupStore((state) => state.removeTeacher);
+
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query, 350);
   const [page, setPage] = useState(1);
@@ -58,6 +66,8 @@ export default function TeachersPage() {
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [editForm, setEditForm] = useState(null);
   const [editErrors, setEditErrors] = useState({});
+  const [assignmentGroupId, setAssignmentGroupId] = useState('');
+  const [assignmentMessage, setAssignmentMessage] = useState('');
 
   const [resetTeacher, setResetTeacher] = useState(null);
   const [passwordForm, setPasswordForm] = useState({
@@ -84,10 +94,16 @@ export default function TeachersPage() {
     loadTeachers();
   }, [loadTeachers]);
 
+  useEffect(() => {
+    fetchGroups({ limit: 100 });
+  }, [fetchGroups]);
+
   const openEdit = (teacher) => {
     setEditingTeacher(teacher);
     setEditForm(teacherToForm(teacher));
     setEditErrors({});
+    setAssignmentGroupId('');
+    setAssignmentMessage('');
     setLocalError('');
     setSuccessMessage('');
   };
@@ -136,6 +152,62 @@ export default function TeachersPage() {
     setPasswordErrors({});
     setLocalError('');
     setSuccessMessage('');
+  };
+
+  const assignedGroups = useMemo(() => {
+    if (!editingTeacher) return [];
+
+    const inStore = groups.filter((group) =>
+      (Array.isArray(group.teachers) ? group.teachers : []).some(
+        (teacher) => String(teacher.id) === String(editingTeacher.id)
+      )
+    );
+
+    if (groups.length > 0) return inStore;
+
+    return Array.isArray(editingTeacher.groups) ? editingTeacher.groups : [];
+  }, [groups, editingTeacher]);
+
+  const availableGroups = useMemo(() => {
+    const assignedIds = new Set(
+      assignedGroups.map((group) => String(group.id))
+    );
+
+    return groups.filter(
+      (group) =>
+        group.isActive !== false && !assignedIds.has(String(group.id))
+    );
+  }, [groups, assignedGroups]);
+
+  const handleAssignGroup = async () => {
+    if (!editingTeacher || !assignmentGroupId) return;
+
+    setLocalError('');
+    setAssignmentMessage('');
+
+    try {
+      await assignTeacher(Number(assignmentGroupId), editingTeacher.id);
+      setAssignmentGroupId('');
+      setAssignmentMessage('تم إسناد المعلم إلى المجموعة.');
+      await loadTeachers();
+    } catch (err) {
+      setLocalError(getErrorMessage(err));
+    }
+  };
+
+  const handleRemoveGroup = async (group) => {
+    if (!editingTeacher) return;
+
+    setLocalError('');
+    setAssignmentMessage('');
+
+    try {
+      await removeTeacher(group.id, editingTeacher.id);
+      setAssignmentMessage('تم إزالة المعلم من المجموعة.');
+      await loadTeachers();
+    } catch (err) {
+      setLocalError(getErrorMessage(err));
+    }
   };
 
   const handleResetPassword = async (event) => {
@@ -192,7 +264,13 @@ export default function TeachersPage() {
         }
       />
 
-      <ErrorNotice error={error || localError} onRetry={loadTeachers} />
+      <ErrorNotice
+        error={error || groupsError || localError}
+        onRetry={() => {
+          loadTeachers();
+          fetchGroups({ limit: 100 });
+        }}
+      />
 
       {successMessage ? (
         <div
@@ -439,6 +517,83 @@ export default function TeachersPage() {
                   }))
                 }
               />
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-line p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-bold text-ink">المجموعات المسندة</h4>
+                <span className="text-xs text-muted">
+                  يمكن إسناد المعلم إلى أكثر من مجموعة.
+                </span>
+              </div>
+
+              {assignedGroups.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {assignedGroups.map((group) => (
+                    <Badge key={group.id} variant="info" className="gap-1.5">
+                      <span>{group.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveGroup(group)}
+                        disabled={groupSaving}
+                        aria-label={`إزالة ${group.name} من مجموعات المعلم`}
+                        className="rounded-full p-0.5 text-indigo-700/70 transition-colors hover:bg-white/60 hover:text-danger disabled:opacity-50"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted">
+                  لم يُسند هذا المعلم إلى أي مجموعة بعد.
+                </p>
+              )}
+
+              <div className="flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-end">
+                <SelectField
+                  name="assignmentGroupId"
+                  label="إسناد إلى مجموعة"
+                  value={assignmentGroupId}
+                  onChange={(event) =>
+                    setAssignmentGroupId(event.target.value)
+                  }
+                  disabled={groupsLoading || groupSaving}
+                  className="min-w-0 flex-1"
+                >
+                  <option value="">
+                    {groupsLoading ? 'جارٍ تحميل المجموعات…' : 'اختر مجموعة'}
+                  </option>
+                  {availableGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </SelectField>
+
+                <Button
+                  type="button"
+                  size="md"
+                  icon={<UserPlus size={16} />}
+                  onClick={handleAssignGroup}
+                  disabled={!assignmentGroupId || groupSaving}
+                  loading={groupSaving && Boolean(assignmentGroupId)}
+                >
+                  إسناد
+                </Button>
+              </div>
+
+              {!groupsLoading && availableGroups.length === 0 ? (
+                <p className="text-xs text-muted">
+                  لا توجد مجموعات نشطة أخرى متاحة للإسناد.
+                </p>
+              ) : null}
+
+              {assignmentMessage ? (
+                <p className="text-xs font-medium text-brand">
+                  {assignmentMessage}
+                </p>
+              ) : null}
             </div>
 
             <ErrorNotice error={localError} />

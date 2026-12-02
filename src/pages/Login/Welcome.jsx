@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,6 +16,7 @@ import {
 import Avatar from '../../components/common/Avatar';
 import Button from '../../components/common/Button';
 import { ROUTES } from '../../constants/routes';
+import { useSetupStore } from '../../stores';
 import {
   mockCurrentDate,
   mockDailyAttendance,
@@ -121,8 +123,16 @@ const ROLES = [
 
 export default function Welcome() {
   const navigate = useNavigate();
+  const needsSetup = useSetupStore((state) => state.needsSetup);
+  const checkSetupStatus = useSetupStore((state) => state.checkSetupStatus);
   const previewStudents = mockRecentActivity.filter((s) => s.hifzProgress).slice(0, 2);
   const previewBars = mockWeeklyAttendance.current;
+
+  useEffect(() => {
+    checkSetupStatus();
+  }, [checkSetupStatus]);
+
+  const entryRoute = needsSetup ? ROUTES.SETUP : ROUTES.LOGIN;
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -166,10 +176,10 @@ export default function Welcome() {
             <Button
               variant="primary"
               size="sm"
-              onClick={() => navigate(ROUTES.LOGIN)}
+              onClick={() => navigate(entryRoute)}
               className="px-4"
             >
-              دخول المشرف
+              {needsSetup ? 'إعداد المدرسة' : 'دخول المشرف'}
             </Button>
           </div>
         </div>
@@ -206,11 +216,13 @@ export default function Welcome() {
               <Button
                 variant="primary"
                 size="lg"
-                onClick={() => navigate(ROUTES.LOGIN)}
+                onClick={() => navigate(entryRoute)}
                 className="bg-gradient-to-l from-[#14502F] to-[#1A683E] px-7"
               >
                 <span className="inline-flex items-center gap-2">
-                  <span>تسجيل دخول المشرف</span>
+                  <span>
+                    {needsSetup ? 'إعداد المدرسة لأول مرة' : 'تسجيل دخول المشرف'}
+                  </span>
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 </span>
               </Button>
@@ -553,11 +565,13 @@ export default function Welcome() {
             <Button
               variant="primary"
               size="lg"
-              onClick={() => navigate(ROUTES.LOGIN)}
+              onClick={() => navigate(entryRoute)}
               className="px-8"
             >
               <span className="inline-flex items-center gap-2">
-                <span>الدخول إلى لوحة المشرف</span>
+                <span>
+                  {needsSetup ? 'ابدأ إعداد المدرسة' : 'الدخول إلى لوحة المشرف'}
+                </span>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               </span>
             </Button>

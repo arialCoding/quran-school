@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, LogOut, Menu, Settings, User } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Settings, User } from 'lucide-react';
 import { ROUTE_TITLES } from '../../constants/navigation';
 import { ROUTES } from '../../constants/routes';
 import { useGroupStore } from '../../stores';
@@ -14,23 +14,17 @@ export default function Header({
   onSearchChange,
   onOpenMobileMenu,
   onLogout,
-  alerts = [],
-  onMarkAlertRead,
-  onMarkAllAlertsRead,
 }) {
   const location = useLocation();
   const navigate = useNavigate();
   const groups = useGroupStore((state) => state.groups);
   const fetchGroups = useGroupStore((state) => state.fetchGroups);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const notifRef = useRef(null);
   const profileRef = useRef(null);
 
   const pageTitle = ROUTE_TITLES[location.pathname] || 'لوحة التحكم';
   const isDashboard = location.pathname === ROUTES.DASHBOARD;
-  const unreadCount = alerts.filter((item) => item.unread).length;
   const assignedTeacher = groups
     .flatMap((group) => (Array.isArray(group.teachers) ? group.teachers : []))
     .find(
@@ -47,9 +41,6 @@ export default function Header({
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
-      if (notifRef.current && !notifRef.current.contains(event.target)) {
-        setNotifOpen(false);
-      }
       if (profileRef.current && !profileRef.current.contains(event.target)) {
         setProfileOpen(false);
       }
@@ -57,7 +48,6 @@ export default function Header({
 
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
-        setNotifOpen(false);
         setProfileOpen(false);
       }
     };
@@ -102,82 +92,14 @@ export default function Header({
           />
         </div>
 
-        {/* Left side (RTL end): notifications + borderless supervisor profile */}
+        {/* Left side (RTL end): borderless supervisor profile */}
         <div className="order-2 flex items-center gap-4 md:order-3">
-          {/* Notification button */}
-          <div className="relative" ref={notifRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setNotifOpen((prev) => !prev);
-                setProfileOpen(false);
-              }}
-              aria-label="الإشعارات"
-              aria-expanded={notifOpen}
-              className="relative flex h-11 w-11 items-center justify-center rounded-2xl border border-[#EAE6DC] bg-white text-ink shadow-[0_1px_2px_rgba(14,61,38,0.03)] transition-colors hover:border-brand/35"
-            >
-              <Bell className="h-5 w-5 text-gold" aria-hidden="true" />
-              {unreadCount > 0 ? (
-                <span className="tabular-nums absolute -top-1 -left-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">
-                  {unreadCount}
-                </span>
-              ) : null}
-            </button>
-
-            {notifOpen ? (
-              <div className="absolute left-0 z-30 mt-2 w-80 rounded-2xl border border-line bg-white p-3 shadow-lg">
-                <div className="flex items-center justify-between border-b border-line px-2 pb-2.5">
-                  <span className="text-sm font-bold text-ink">التنبيهات</span>
-                  {unreadCount > 0 ? (
-                    <button
-                      type="button"
-                      onClick={onMarkAllAlertsRead}
-                      className="text-[11px] font-semibold text-brand hover:underline"
-                    >
-                      تحديد الكل كمقروء
-                    </button>
-                  ) : (
-                    <span className="text-[11px] text-muted">الكل مقروء</span>
-                  )}
-                </div>
-                <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
-                  {alerts.slice(0, 4).map((alert) => (
-                    <li key={alert.id}>
-                      <button
-                        type="button"
-                        onClick={() => onMarkAlertRead?.(alert.id)}
-                        className={`w-full rounded-xl p-2.5 text-right transition-colors hover:bg-canvas ${alert.unread ? 'bg-brand-soft/35' : ''
-                          }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-xs font-bold text-ink">
-                            {alert.unread ? (
-                              <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-                            ) : null}
-                            {alert.title}
-                          </span>
-                          <span className="text-[11px] text-muted">
-                            {alert.time}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-muted">
-                          {alert.description}
-                        </p>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-
           {/* Borderless supervisor profile trigger matching design/index.png */}
           <div className="relative" ref={profileRef}>
             <button
               type="button"
               onClick={() => {
                 setProfileOpen((prev) => !prev);
-                setNotifOpen(false);
               }}
               aria-expanded={profileOpen}
               className="flex items-center gap-2.5 rounded-xl py-1 px-1.5 text-right transition-colors hover:bg-black/[0.03]"

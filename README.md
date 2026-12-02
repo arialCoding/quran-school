@@ -3,7 +3,7 @@
 A desktop and web frontend application for managing a Quran memorization school, built with **React (JSX)**, **Vite**, **Tailwind CSS**, **Lucide React**, and **Tauri**.
 
 ---
-
+  
 ## Tech Stack
 
 - **Framework:** React 18 (JavaScript / `.jsx`)
@@ -15,7 +15,7 @@ A desktop and web frontend application for managing a Quran memorization school,
 
 ---
 
-## Getting Started
+## Getting Started 
 
 ### Prerequisites
 

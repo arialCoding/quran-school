@@ -53,7 +53,7 @@ export default function Dashboard() {
     .flatMap((group) => (Array.isArray(group.teachers) ? group.teachers : []))
     .find((teacher) => String(teacher.id) === String(supervisor?.teacherId));
   const bannerName =
-    fullName(assignedTeacher) || supervisor?.username || supervisor?.name;
+    fullName(assignedTeacher) || supervisor?.name || supervisor?.username;
 
   useEffect(() => {
     fetchStudents({ page: 1, limit: 5 });

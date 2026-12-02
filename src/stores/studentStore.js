@@ -7,11 +7,12 @@ import {
   toApiError,
   updateItemIfPresent,
 } from './storeHelpers';
-import { extractItems, toISODate } from '../utils/apiFormat';
-import { mapWithConcurrency } from '../utils/async';
+import { extractItems } from '../utils/apiFormat';
 
 const createInitialState = () => ({
   students: [],
+  studentOptions: [],
+  studentOptionsLoading: false,
   pagination: { ...DEFAULT_PAGINATION },
   currentStudent: null,
   studentDetails: {},
@@ -44,6 +45,21 @@ export const useStudentStore = create((set) => ({
     }
   },
 
+  fetchStudentOptions: async (params = {}) => {
+    set({ studentOptionsLoading: true, error: null });
+    try {
+      const response = await api.get('/students/options', { params });
+      const items = extractItems(response.data);
+      set({ studentOptions: items });
+      return items;
+    } catch (error) {
+      set({ error: toApiError(error) });
+      return [];
+    } finally {
+      set({ studentOptionsLoading: false });
+    }
+  },
+
   /**
    * Fetches the current page of students plus the related data needed by the
    * Students table:
@@ -51,47 +67,28 @@ export const useStudentStore = create((set) => ({
    * - memorization progress
    * - today's attendance
    *
-   * This is intentionally bounded to the current page and uses a small
-   * concurrency limit.
+   * The backend returns the related overview in one paginated response.
    */
   fetchStudentOverview: async (params = {}) => {
     set({ loading: true, detailsLoading: true, error: null });
 
     try {
-      const response = await api.get('/students', { params });
+      const response = await api.get('/students/overview', { params });
       const { items, pagination } = normalizeList(response.data);
-      const today = toISODate();
-
-      const details = await mapWithConcurrency(items, 4, async (student) => {
-        const [enrollmentsResult, progressResult, attendanceResult] =
-          await Promise.allSettled([
-            api.get(`/students/${student.id}/enrollments`),
-            api.get(`/students/${student.id}/memorization/progress`),
-            api.get(`/students/${student.id}/attendance`, {
-              params: { from: today, to: today, limit: 20 },
-            }),
-          ]);
-
-        return {
-          studentId: student.id,
-          enrollments:
-            enrollmentsResult.status === 'fulfilled'
-              ? extractItems(enrollmentsResult.value.data)
-              : [],
-          progress:
-            progressResult.status === 'fulfilled'
-              ? progressResult.value.data
-              : null,
-          todayAttendance:
-            attendanceResult.status === 'fulfilled'
-              ? extractItems(attendanceResult.value.data)
-              : [],
-        };
-      });
-
-      const studentDetails = Object.fromEntries(
-        details.map((detail) => [String(detail.studentId), detail])
-      );
+      const studentDetails = Object.fromEntries(items.map((student) => [
+        String(student.id),
+        {
+          enrollments: student.currentGroup
+            ? [{
+              ...student.currentGroup,
+              groupId: student.currentGroup.id,
+              status: 'ACTIVE',
+            }]
+            : [],
+          progress: student.memorizationProgress,
+          todayAttendance: student.todayAttendance ?? [],
+        },
+      ]));
 
       set({ students: items, pagination, studentDetails });
       return items;
