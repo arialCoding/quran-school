@@ -6,6 +6,8 @@ import { useShallow } from 'zustand/react/shallow';
 import PageBanner from '../../components/layout/PageBanner';
 import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
+import Avatar from '../../components/common/Avatar';
+import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import {
   SelectField,
@@ -14,6 +16,7 @@ import {
 } from '../../components/common/FormField';
 import Pagination from '../../components/common/Pagination';
 import ErrorNotice from '../../components/common/ErrorNotice';
+import TableStateRow from '../../components/common/TableStateRow';
 
 import { usePaymentStore, useStudentStore } from '../../stores';
 import {
@@ -72,9 +75,9 @@ export default function PaymentsPage() {
 
   // Students for the "add payment" form
   const { students, fetchStudents, loading: studentsLoading } = useStudentStore(useShallow((state) => ({
-    students: state.students,
-    fetchStudents: state.fetchStudents,
-    loading: state.loading,
+    students: state.studentOptions,
+    fetchStudents: state.fetchStudentOptions,
+    loading: state.studentOptionsLoading,
   })));
 
   // Load data on mount and when page changes
@@ -85,7 +88,7 @@ export default function PaymentsPage() {
   useEffect(() => {
     loadPayments();
     // also load students for the selector (once)
-    fetchStudents({ limit: 1000 });
+    fetchStudents();
   }, [loadPayments, fetchStudents]);
 
   // Pagination handler
@@ -158,7 +161,7 @@ export default function PaymentsPage() {
     <section className="space-y-5">
       <PageBanner
         title="الدفعات"
-        subtitle={`${formatNumber(pagination.total)} دفعة • الصفحة ${pagination.page}/${pagination.totalPages}`}
+        subtitle={`${formatNumber(pagination.total)} دفعة مسجلة`}
         action={
           <Button variant="primary" onClick={openModal}>
             إضافة دفعة
@@ -166,39 +169,53 @@ export default function PaymentsPage() {
         }
       />
       <ErrorNotice error={error} onRetry={loadPayments} />
-      <Card>
-        <table className="min-w-full table-auto">
-          <thead className="bg-gray-50">
+      <Card padding={false} className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead className="bg-canvas text-muted">
             <tr>
-              <th className="px-4 py-2 text-left">معرّف</th>
-              <th className="px-4 py-2 text-left">الطالب</th>
-              <th className="px-4 py-2 text-left">المبلغ</th>
-              <th className="px-4 py-2 text-left">تاريخ الدفع</th>
-              <th className="px-4 py-2 text-left">الفترة</th>
+              <th className="px-5 py-3.5 text-right">الطالب</th>
+              <th className="px-5 py-3.5 text-right">المبلغ</th>
+              <th className="px-5 py-3.5 text-right">تاريخ الدفع</th>
+              <th className="px-5 py-3.5 text-right">الفترة المغطاة</th>
+              <th className="px-5 py-3.5 text-right">رقم العملية</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-2 text-center">
-                  جارٍ تحميل الدفعات…
-                </td>
-              </tr>
+              <TableStateRow colSpan={5} loading />
             ) : payments.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-2 text-center">
-                  لا توجد دفعات مسجلة.
-                </td>
-              </tr>
+              <TableStateRow colSpan={5} empty emptyLabel="لا توجد دفعات مسجلة." />
             ) : (
               payments.map((p) => (
-                <tr key={p.id} className="border-t">
-                  <td className="px-4 py-2">{p.id}</td>
-                  <td className="px-4 py-2">{paymentStudentName(p, students)}</td>
-                  <td className="px-4 py-2">{formatMoney(p.amountMinor, p.currency || 'DZD')}</td>
-                  <td className="px-4 py-2">{formatDate(p.paymentDate)}</td>
-                  <td className="px-4 py-2">
-                    {formatDate(p.periodStart)} – {formatDate(p.periodEnd)}
+                <tr key={p.id}>
+                  <td className="border-t border-line px-5 py-4">
+                    <div className="flex items-center gap-3">
+                      <Avatar variant="boy" palette="amber" />
+                      <div>
+                        <strong className="block text-ink">
+                          {paymentStudentName(p, students)}
+                        </strong>
+                        <span className="text-xs text-muted">
+                          طالب #{p.studentId}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="border-t border-line px-5 py-4">
+                    <strong className="text-ink">
+                      {formatMoney(p.amountMinor, p.currency || 'DZD')}
+                    </strong>
+                  </td>
+                  <td className="border-t border-line px-5 py-4 text-muted">
+                    {formatDate(p.paymentDate)}
+                  </td>
+                  <td className="border-t border-line px-5 py-4">
+                    <span className="text-ink">
+                      {formatDate(p.periodStart)} – {formatDate(p.periodEnd)}
+                    </span>
+                  </td>
+                  <td className="border-t border-line px-5 py-4">
+                    <Badge variant="neutral">#{p.id}</Badge>
                   </td>
                 </tr>
               ))

@@ -13,6 +13,7 @@ import { useAttendanceStore } from './attendanceStore';
 import { usePaymentStore } from './paymentStore';
 import { useReportStore } from './reportStore';
 import { useSetupStore } from './setupStore';
+import { useSchoolStore } from './schoolStore';
 
 export {
   useAuthStore,
@@ -28,6 +29,7 @@ export {
   usePaymentStore,
   useReportStore,
   useSetupStore,
+  useSchoolStore,
 };
 
 /**
@@ -44,4 +46,5 @@ export function resetAllStores() {
   useAttendanceStore.getState().reset();
   usePaymentStore.getState().reset();
   useReportStore.getState().reset();
+  useSchoolStore.getState().reset();
 }

@@ -7,7 +7,6 @@ import {
   toApiError,
   updateItemIfPresent,
 } from './storeHelpers';
-import { mapWithConcurrency } from '../utils/async';
 
 const createInitialState = () => ({
   sessions: [],
@@ -45,51 +44,12 @@ const createInitialState = () => ({
   groupDayError: null,
 });
 
-const MAX_PAGE_SIZE = 100;
-
 let groupDayRequestId = 0;
-
-// Loads every page of a paginated list endpoint.
-async function fetchAllPages(path, params = {}) {
-  const all = [];
-  let page = 1;
-  let totalPages = 1;
-
-  do {
-    const response = await api.get(path, {
-      params: { ...params, page, limit: MAX_PAGE_SIZE },
-    });
-    const { items, pagination } = normalizeList(response.data);
-    all.push(...items);
-    totalPages = pagination.totalPages || 1;
-    page += 1;
-  } while (page <= totalPages);
-
-  return all;
-}
-
-/**
- * Loads, for one group and one date:
- * - the students currently enrolled in the group,
- * - every session of that day (newest first),
- * - the attendance already recorded for each of those sessions.
- */
 async function loadGroupDay(groupId, date) {
-  const [students, sessions] = await Promise.all([
-    fetchAllPages(`/groups/${groupId}/students`),
-    fetchAllPages(`/groups/${groupId}/sessions`, { from: date, to: date }),
-  ]);
-
-  const sessionsWithRecords = await mapWithConcurrency(
-    sessions,
-    4,
-    async (session) => {
-      const response = await api.get(`/sessions/${session.id}/attendance`);
-      return { ...session, records: getItems(response.data) };
-    }
-  );
-
-  return { groupId, date, students, sessions: sessionsWithRecords };
+  const response = await api.get(`/groups/${groupId}/attendance/day`, {
+    params: { date },
+  });
+  return response.data;
 }
 
 export const useAttendanceStore = create((set) => ({
@@ -274,24 +234,25 @@ export const useAttendanceStore = create((set) => ({
     set({ loading: true, error: null });
 
     try {
-      const results = await Promise.allSettled(
-        ids.map(async (groupId) => {
-          const response = await api.get(
-            `/groups/${groupId}/attendance/stats`,
-            { params }
-          );
-          return [groupId, response.data];
-        })
-      );
-
-      const next = {};
-
-      results.forEach((result) => {
-        if (result.status === 'fulfilled') {
-          const [groupId, stats] = result.value;
-          next[groupId] = stats;
-        }
+      const response = await api.get('/attendance/stats', {
+        params: { ...params, groupIds: ids.join(',') },
       });
+      const rows = getItems(response.data);
+      const next = Object.fromEntries(ids.map((groupId) => {
+        const row = rows.find((item) => String(item.groupId) === groupId);
+        return [groupId, row ?? {
+          groupId: Number(groupId),
+          totalSessions: 0,
+          totalRecords: 0,
+          present: 0,
+          absent: 0,
+          late: 0,
+          excused: 0,
+          attended: 0,
+          eligible: 0,
+          attendanceRate: 0,
+        }];
+      }));
 
       set((state) => ({
         groupStatsById: { ...state.groupStatsById, ...next },
@@ -322,28 +283,17 @@ export const useAttendanceStore = create((set) => ({
     set({ loading: true, error: null });
 
     try {
-      const pairs = dayKeys.flatMap((day) =>
-        ids.map((groupId) => ({ day, groupId }))
-      );
-
-      const results = await mapWithConcurrency(pairs, 4, async (pair) => {
-        try {
-          const response = await api.get(
-            `/groups/${pair.groupId}/attendance/stats`,
-            { params: { from: pair.day, to: pair.day } }
-          );
-
-          return { ...pair, stats: response.data };
-        } catch {
-          return { ...pair, stats: null };
-        }
+      const response = await api.get('/attendance/stats', {
+        params: {
+          from: dayKeys.slice().sort()[0],
+          to: dayKeys.slice().sort().at(-1),
+          groupIds: ids.join(','),
+        },
       });
-
-      const series = {};
-
-      results.forEach(({ day, groupId, stats }) => {
-        if (!series[day]) series[day] = {};
-        series[day][groupId] = stats;
+      const series = Object.fromEntries(dayKeys.map((day) => [day, {}]));
+      getItems(response.data).forEach((stats) => {
+        if (!series[stats.date]) series[stats.date] = {};
+        series[stats.date][String(stats.groupId)] = stats;
       });
 
       set({ attendanceSeries: series });

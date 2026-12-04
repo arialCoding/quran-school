@@ -12,6 +12,7 @@ import { NAV_ITEMS } from '../../constants/navigation';
 export default function Sidebar({
   collapsed = false,
   role,
+  schoolName,
   onToggleCollapse,
   mobileOpen = false,
   onCloseMobile,
@@ -48,7 +49,7 @@ export default function Sidebar({
             {!collapsed ? (
               <div className="min-w-0">
                 <div className="font-quran text-xl font-bold leading-tight text-white truncate">
-                  مدرسة القرآن
+                  {schoolName || 'مدرسة القرآن'}
                 </div>
                 <div className="text-[11px] text-emerald-200/70 truncate">
                   إدارة مدرسة تحفيظ القرآن

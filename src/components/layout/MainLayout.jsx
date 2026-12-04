@@ -4,7 +4,7 @@ import { useAppAlerts } from '../../hooks/useAppAlerts';
 import Header from './Header';
 import Sidebar from './Sidebar';
 
-export default function MainLayout({ supervisor, role, onLogout }) {
+export default function MainLayout({ supervisor, schoolName, role, onLogout }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,6 +34,7 @@ export default function MainLayout({ supervisor, role, onLogout }) {
       <Sidebar
         collapsed={sidebarCollapsed}
         role={role}
+        schoolName={schoolName}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -47,9 +48,6 @@ export default function MainLayout({ supervisor, role, onLogout }) {
           onSearchChange={setSearchQuery}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onLogout={onLogout}
-          alerts={alerts}
-          onMarkAlertRead={handleMarkAlertRead}
-          onMarkAllAlertsRead={handleMarkAllAlertsRead}
         />
 
         <main className="flex-1 px-4 pt-3 pb-8 sm:px-6 lg:px-8">
