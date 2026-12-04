@@ -18,6 +18,7 @@ import Reports from '../pages/Reports/Reports';
 import TeacherCreate from '../pages/Teachers/TeacherCreate';
 import Teachers from '../pages/Teachers/Teachers';
 import Payments from '../pages/Payments/Payments';
+import QuranProgress from '../pages/QuranProgress/QuranProgress';
 import Settings from '../pages/Settings/Settings';
 import { StudentsProvider } from '../context/StudentsContext';
 import { resetAllStores, useAuthStore, useSchoolStore } from '../stores';
@@ -96,6 +97,7 @@ const SECTION_ROUTES = [
     title: 'متابعة الحفظ',
     subtitle: 'رصد تقدم الطلاب في الحفظ والمراجعة اليومية.',
     roles: ALL_ROLES,
+    element: <QuranProgress />,
   },
   {
     path: ROUTES.PAYMENTS,
