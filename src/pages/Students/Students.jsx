@@ -56,6 +56,69 @@ function studentToForm(student) {
   };
 }
 
+function StudentActions({
+  student,
+  isAdmin,
+  onView,
+  onEdit,
+  onMove,
+  onArchive,
+  mobile = false,
+}) {
+  return (
+    <div className="flex justify-end gap-1">
+      <button
+        className={`rounded-lg text-muted hover:bg-canvas ${
+          mobile ? 'h-11 w-11 p-0' : 'p-2'
+        }`}
+        type="button"
+        aria-label={`عرض ${studentName(student)}`}
+        onClick={onView}
+      >
+        <Eye size={18} />
+      </button>
+
+      <button
+        className={`rounded-lg text-muted hover:bg-canvas ${
+          mobile ? 'h-11 w-11 p-0' : 'p-2'
+        }`}
+        type="button"
+        aria-label={`تعديل ${studentName(student)}`}
+        onClick={onEdit}
+      >
+        <Pencil size={18} />
+      </button>
+
+      {isAdmin && !student.isArchived ? (
+        <button
+          className={`rounded-lg text-muted hover:bg-canvas hover:text-brand ${
+            mobile ? 'h-11 w-11 p-0' : 'p-2'
+          }`}
+          type="button"
+          aria-label={`نقل ${studentName(student)} إلى حلقة أخرى`}
+          title="نقل إلى حلقة أخرى"
+          onClick={onMove}
+        >
+          <ArrowRightLeft size={18} />
+        </button>
+      ) : null}
+
+      {isAdmin && !student.isArchived ? (
+        <button
+          className={`rounded-lg text-muted hover:bg-danger-soft hover:text-danger ${
+            mobile ? 'h-11 w-11 p-0' : 'p-2'
+          }`}
+          type="button"
+          aria-label={`أرشفة ${studentName(student)}`}
+          onClick={onArchive}
+        >
+          <Archive size={18} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function MoveStudentModal({ student, groups, onClose, onMoved }) {
   const enrollStudent = useEnrollmentStore((state) => state.enrollStudent);
   const endEnrollment = useEnrollmentStore((state) => state.endEnrollment);
@@ -391,9 +454,9 @@ export default function StudentsPage() {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <label className="flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-white px-2 text-sm sm:px-3">
             <input
               type="checkbox"
               checked={showArchived}
@@ -407,7 +470,7 @@ export default function StudentsPage() {
           </label>
 
           <select
-            className="h-10 rounded-xl border border-line bg-white px-3 text-sm outline-none"
+            className="h-10 min-w-0 w-full rounded-xl border border-line bg-white px-2 text-sm outline-none sm:w-auto sm:px-3"
             aria-label="تصفية حسب الحلقة"
             value={groupId}
             onChange={(event) => {
@@ -424,10 +487,10 @@ export default function StudentsPage() {
           </select>
         </div>
 
-        <div className="flex h-10 items-center gap-2 rounded-xl border border-line bg-white px-3">
+        <div className="flex h-10 w-full min-w-0 items-center gap-2 rounded-xl border border-line bg-white px-3 sm:w-auto">
           <Search size={18} aria-hidden="true" />
           <input
-            className="w-44 bg-transparent text-sm outline-none"
+            className="min-w-0 w-full bg-transparent text-sm outline-none sm:w-44"
             aria-label="بحث في الطلاب"
             value={query}
             onChange={(event) => {
@@ -440,7 +503,7 @@ export default function StudentsPage() {
       </div>
 
       <Card padding={false} className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
+        <table className="hidden w-full border-collapse text-sm sm:table">
           <thead className="bg-canvas text-muted">
             <tr>
               <th className="px-5 py-3.5 text-right">الطالب</th>
@@ -464,7 +527,6 @@ export default function StudentsPage() {
                 const status = attendance
                   ? ATTENDANCE_STATUS[attendance.status]
                   : null;
-
                 return (
                   <tr key={student.id}>
                     <td className="border-t border-line px-5 py-4">
@@ -525,59 +587,20 @@ export default function StudentsPage() {
                     </td>
 
                     <td className="border-t border-line px-5 py-4">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          className="rounded-lg p-2 text-muted hover:bg-canvas"
-                          type="button"
-                          aria-label={`عرض ${studentName(student)}`}
-                          onClick={() =>
-                            setSelectedRow({
-                              student,
-                              detail,
-                              group,
-                              attendance,
-                            })
-                          }
-                        >
-                          <Eye size={18} />
-                        </button>
-
-                        <button
-                          className="rounded-lg p-2 text-muted hover:bg-canvas"
-                          type="button"
-                          aria-label={`تعديل ${studentName(student)}`}
-                          onClick={() => openEdit(student)}
-                        >
-                          <Pencil size={18} />
-                        </button>
-
-                        {isAdmin && !student.isArchived ? (
-                          <button
-                            className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-brand"
-                            type="button"
-                            aria-label={`نقل ${studentName(student)} إلى حلقة أخرى`}
-                            title="نقل إلى حلقة أخرى"
-                            onClick={() => {
-                              setLocalError('');
-                              setSuccessMessage('');
-                              setMovingStudent(student);
-                            }}
-                          >
-                            <ArrowRightLeft size={18} />
-                          </button>
-                        ) : null}
-
-                        {isAdmin && !student.isArchived ? (
-                          <button
-                            className="rounded-lg p-2 text-muted hover:bg-danger-soft hover:text-danger"
-                            type="button"
-                            aria-label={`أرشفة ${studentName(student)}`}
-                            onClick={() => setConfirmArchive(student)}
-                          >
-                            <Archive size={18} />
-                          </button>
-                        ) : null}
-                      </div>
+                      <StudentActions
+                        student={student}
+                        isAdmin={isAdmin}
+                        onView={() =>
+                          setSelectedRow({ student, detail, group, attendance })
+                        }
+                        onEdit={() => openEdit(student)}
+                        onMove={() => {
+                          setLocalError('');
+                          setSuccessMessage('');
+                          setMovingStudent(student);
+                        }}
+                        onArchive={() => setConfirmArchive(student)}
+                      />
                     </td>
                   </tr>
                 );
@@ -585,6 +608,96 @@ export default function StudentsPage() {
             )}
           </tbody>
         </table>
+
+        <div className="divide-y divide-line sm:hidden">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-muted" role="status">
+              جارٍ التحميل…
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted">
+              لا توجد نتائج مطابقة
+            </div>
+          ) : (
+            rows.map(({ student, detail, group, attendance }) => {
+              const status = attendance
+                ? ATTENDANCE_STATUS[attendance.status]
+                : null;
+
+              return (
+                <article key={student.id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar variant="boy" palette="amber" />
+                      <div className="min-w-0">
+                        <strong className="block break-words text-ink">
+                          {studentName(student)}
+                        </strong>
+                        <span className="text-xs text-muted">
+                          {student.schoolLevel || 'بدون مستوى'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-left">
+                      <span className="mb-1 block text-[10px] text-muted">
+                        حالة اليوم
+                      </span>
+                      <Badge variant={status?.variant || 'neutral'}>
+                        {status?.label || 'لم يُسجّل'}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2 rounded-xl bg-canvas p-3 text-sm">
+                    <div>
+                      <span className="block text-xs text-muted">الحلقة</span>
+                      <strong>{group?.name || 'غير مسجل في حلقة'}</strong>
+                      {group ? (
+                        <span className="block text-xs text-muted">
+                          {groupAgeRange(group)} • {groupCapacityLabel(group)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div>
+                      <span className="block text-xs text-muted">الأستاذ</span>
+                      <span>{groupTeacherNames(group) || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-xs text-muted">الحفظ</span>
+                      {detail.progress ? (
+                        <span>
+                          {formatNumber(detail.progress.totalRecordedVerses)}{' '}
+                          آية مسجلة •{' '}
+                          {formatNumber(detail.progress.totalSessions)} جلسة •
+                          {' تقييم '}
+                          {detail.progress.averageEvaluation ?? '—'}/5
+                        </span>
+                      ) : (
+                        <span className="text-muted">لا توجد بيانات</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <StudentActions
+                    student={student}
+                    isAdmin={isAdmin}
+                    mobile
+                    onView={() =>
+                      setSelectedRow({ student, detail, group, attendance })
+                    }
+                    onEdit={() => openEdit(student)}
+                    onMove={() => {
+                      setLocalError('');
+                      setSuccessMessage('');
+                      setMovingStudent(student);
+                    }}
+                    onArchive={() => setConfirmArchive(student)}
+                  />
+                </article>
+              );
+            })
+          )}
+        </div>
 
         <Pagination
           page={pagination.page}
