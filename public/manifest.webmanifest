@@ -1,0 +1,26 @@
+{
+  "name": "مدرسة القرآن - إدارة مدرسة تحفيظ القرآن",
+  "short_name": "مدرسة القرآن",
+  "description": "نظام إدارة مدرسة تحفيظ القرآن",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ee",
+  "theme_color": "#0e3d2b",
+  "icons": [
+    {
+      "src": "/icons/192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
