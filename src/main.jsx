@@ -1,6 +1,12 @@
 import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import '@fontsource/tajawal/400.css';
+import '@fontsource/tajawal/500.css';
+import '@fontsource/tajawal/700.css';
+import '@fontsource/tajawal/800.css';
+import '@fontsource/amiri/400.css';
+import '@fontsource/amiri/700.css';
 import App from './App';
 import './styles/index.css';
 import { useAuthStore } from './stores';

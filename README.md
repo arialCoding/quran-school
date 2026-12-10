@@ -35,6 +35,11 @@ npm install
 npm run dev
 ```
 
+The dev server proxies `/api` to the backend (`VITE_DEV_API_TARGET`, default
+`http://localhost:3000`), so no CORS configuration or absolute backend URL is
+needed. The same relative `/api/v1` URL is used in production, where the backend
+serves the built frontend to the host and to every device on the LAN.
+
 ### Running with Tauri (Desktop Mode)
 
 ```bash
